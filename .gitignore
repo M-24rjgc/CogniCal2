@@ -1,0 +1,77 @@
+# 依赖包目录
+node_modules/
+**/node_modules/
+
+# 构建产物
+dist/
+build/
+out/
+
+# Tauri构建产物
+src-tauri/target/
+src-tauri/gen/
+
+# Rust构建产物
+target/
+**/*.rs.bk
+Cargo.lock
+
+# 开发工具配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 操作系统文件
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# 日志文件
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 环境变量文件
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# 临时文件
+tmp/
+temp/
+*.tmp
+*.temp
+
+# 缓存文件
+.cache/
+.parcel-cache/
+.next/
+.nuxt/
+
+# 测试覆盖率
+coverage/
+*.lcov
+
+# IDE生成的文件
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 打包文件
+*.tgz
+*.tar.gz
+
+# Qoder IDE相关
+.qoder/
+.codebuddy/
