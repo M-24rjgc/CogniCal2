@@ -1,0 +1,63 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App.tsx'
+import './index.css'
+import { initDatabase } from './lib/db/initDatabase'
+import { initTaskStore } from './store/useTaskStore'
+import { Toaster } from './components/ui/toaster'
+import { configService } from './lib/config/ConfigService'
+import { environmentService } from './lib/environment/EnvironmentService'
+
+// 初始化应用
+async function initApp() {
+  try {
+    // 输出详细的环境检测信息
+    const envInfo = environmentService.getEnvironmentInfo();
+    console.log('=== CogniCal 环境检测信息 ===');
+    console.log('环境类型:', environmentService.getEnvironmentDescription());
+    console.log('详细信息:', envInfo);
+    console.log('=============================');
+    
+    // 初始化配置服务
+    await configService.init()
+    
+    // 如果在Tauri环境中，初始化数据库
+    if (environmentService.canUseSQLite()) {
+      console.log('检测到Tauri环境，初始化SQLite数据库...')
+      await initDatabase()
+    } else {
+      console.log('检测到浏览器环境，使用localStorage存储...')
+    }
+
+    // 初始化任务存储
+    await initTaskStore()
+
+    // 渲染应用
+    ReactDOM.createRoot(document.getElementById('root')!).render(
+      <React.StrictMode>
+        <App />
+        <Toaster />
+      </React.StrictMode>,
+    )
+  } catch (error) {
+    console.error('应用初始化失败:', error)
+    
+    // 显示错误信息
+    const rootElement = document.getElementById('root')
+    if (rootElement) {
+      rootElement.innerHTML = `
+        <div style="padding: 20px; color: #721c24; background-color: #f8d7da; border: 1px solid #f5c6cb; border-radius: 4px;">
+          <h3>应用初始化失败</h3>
+          <p>很抱歉，应用初始化过程中遇到了问题。请尝试刷新页面或重启应用。</p>
+          <p>错误详情: ${error instanceof Error ? error.message : String(error)}</p>
+          <button onclick="location.reload()" style="padding: 8px 16px; background-color: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;">
+            刷新页面
+          </button>
+        </div>
+      `
+    }
+  }
+}
+
+// 启动应用
+initApp()

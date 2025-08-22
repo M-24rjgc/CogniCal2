@@ -1,0 +1,387 @@
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { 
+  CheckSquare, 
+  Calendar, 
+  Clock, 
+  AlertCircle, 
+  User, 
+  Tag, 
+  Save, 
+  Trash2,
+  Edit3,
+  ArrowLeft
+} from 'lucide-react';
+import { useTaskStore } from '../store/useTaskStore';
+
+interface TaskDetailProps {
+  taskId: number | null;
+  onBack?: () => void;
+}
+
+export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
+  const { tasks, updateTask, deleteTask } = useTaskStore();
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    priority: 'medium',
+    estimatedTime: 1,
+    dueDate: '',
+    status: 'pending',
+    tags: '',
+    notes: ''
+  });
+
+  const task = taskId ? tasks.find(t => t.id === taskId) : null;
+
+  useEffect(() => {
+    if (task) {
+      setEditForm({
+        title: task.title || '',
+        description: task.description || '',
+        priority: typeof task.priority === 'number' 
+          ? (task.priority === 3 ? 'high' : task.priority === 2 ? 'medium' : 'low')
+          : (task.priority || 'medium'),
+        estimatedTime: task.estimatedTime || 1,
+        dueDate: task.dueDate || '',
+        status: task.status || 'pending',
+        tags: task.tags?.join(', ') || '',
+        notes: task.notes || ''
+      });
+    }
+  }, [task]);
+
+  const handleSave = () => {
+    if (!task) return;
+    
+    const updatedTask = {
+      ...task,
+      ...editForm,
+      priority: editForm.priority as 'low' | 'medium' | 'high',
+      status: editForm.status as 'pending' | 'in-progress' | 'completed' | 'cancelled',
+      tags: editForm.tags.split(',').map(tag => tag.trim()).filter(tag => tag),
+      updatedAt: new Date().toISOString()
+    };
+    
+    updateTask(task.id, updatedTask);
+    setIsEditing(false);
+  };
+
+  const handleDelete = () => {
+    if (!task) return;
+    if (confirm('确定要删除这个任务吗？')) {
+      deleteTask(task.id);
+      onBack?.();
+    }
+  };
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high': return 'text-red-600 bg-red-50';
+      case 'medium': return 'text-yellow-600 bg-yellow-50';
+      case 'low': return 'text-green-600 bg-green-50';
+      default: return 'text-blue-600 bg-blue-50';
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'completed': return 'text-green-600 bg-green-50';
+      case 'in-progress': return 'text-blue-600 bg-blue-50';
+      case 'pending': return 'text-gray-600 bg-gray-50';
+      case 'cancelled': return 'text-red-600 bg-red-50';
+      default: return 'text-gray-600 bg-gray-50';
+    }
+  };
+
+  if (!task) {
+    return (
+      <div className="p-6">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-900">任务详情</h1>
+          <p className="text-gray-600">查看和编辑任务详细信息</p>
+        </div>
+
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center py-12">
+              <CheckSquare className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+              <p className="text-gray-500">请选择一个任务查看详情</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* 头部操作栏 */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-4">
+          {onBack && (
+            <Button variant="outline" size="sm" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 mr-1" />
+              返回
+            </Button>
+          )}
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">任务详情</h1>
+            <p className="text-gray-600">管理任务的详细信息</p>
+          </div>
+        </div>
+        
+        <div className="flex items-center space-x-2">
+          {!isEditing ? (
+            <>
+              <Button variant="outline" onClick={() => setIsEditing(true)}>
+                <Edit3 className="h-4 w-4 mr-1" />
+                编辑
+              </Button>
+              <Button variant="destructive" onClick={handleDelete}>
+                <Trash2 className="h-4 w-4 mr-1" />
+                删除
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => setIsEditing(false)}>
+                取消
+              </Button>
+              <Button onClick={handleSave}>
+                <Save className="h-4 w-4 mr-1" />
+                保存
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* 主要信息 */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <CheckSquare className="w-5 h-5" />
+                <span>基本信息</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {isEditing ? (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">任务标题</label>
+                    <Input
+                      value={editForm.title}
+                      onChange={(e) => setEditForm({...editForm, title: e.target.value})}
+                      placeholder="输入任务标题"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">任务描述</label>
+                    <Textarea
+                      value={editForm.description}
+                      onChange={(e) => setEditForm({...editForm, description: e.target.value})}
+                      placeholder="输入任务描述"
+                      rows={4}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <h3 className="text-lg font-semibold mb-2">{task.title}</h3>
+                    <p className="text-gray-600">{task.description}</p>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 备注和详细信息 */}
+          <Card>
+            <CardHeader>
+              <CardTitle>备注信息</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {isEditing ? (
+                <Textarea
+                  value={editForm.notes}
+                  onChange={(e) => setEditForm({...editForm, notes: e.target.value})}
+                  placeholder="添加备注信息..."
+                  rows={6}
+                />
+              ) : (
+                <div className="min-h-[100px]">
+                  {task.notes ? (
+                    <p className="text-gray-700 whitespace-pre-wrap">{task.notes}</p>
+                  ) : (
+                    <p className="text-gray-400 italic">暂无备注信息</p>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* 侧边栏信息 */}
+        <div className="space-y-6">
+          {/* 任务属性 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">任务属性</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* 优先级 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium flex items-center">
+                  <AlertCircle className="w-4 h-4 mr-1" />
+                  优先级
+                </span>
+                {isEditing ? (
+                  <Select value={editForm.priority} onValueChange={(value) => setEditForm({...editForm, priority: value})}>
+                    <SelectTrigger className="w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">低</SelectItem>
+                      <SelectItem value="medium">中</SelectItem>
+                      <SelectItem value="high">高</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPriorityColor(typeof task.priority === 'number' ? (task.priority === 3 ? 'high' : task.priority === 2 ? 'medium' : 'low') : task.priority)}`}>
+                    {task.priority === 'high' ? '高' : task.priority === 'medium' ? '中' : '低'}
+                  </span>
+                )}
+              </div>
+
+              {/* 状态 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium flex items-center">
+                  <CheckSquare className="w-4 h-4 mr-1" />
+                  状态
+                </span>
+                {isEditing ? (
+                  <Select value={editForm.status} onValueChange={(value) => setEditForm({...editForm, status: value})}>
+                    <SelectTrigger className="w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">待办</SelectItem>
+                      <SelectItem value="in-progress">进行中</SelectItem>
+                      <SelectItem value="completed">已完成</SelectItem>
+                      <SelectItem value="cancelled">已取消</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
+                    {task.status === 'pending' ? '待办' : 
+                     task.status === 'in-progress' ? '进行中' : 
+                     task.status === 'completed' ? '已完成' : '已取消'}
+                  </span>
+                )}
+              </div>
+
+              {/* 预计时长 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium flex items-center">
+                  <Clock className="w-4 h-4 mr-1" />
+                  预计时长
+                </span>
+                {isEditing ? (
+                  <Input
+                    type="number"
+                    value={editForm.estimatedTime}
+                    onChange={(e) => setEditForm({...editForm, estimatedTime: Number(e.target.value)})}
+                    className="w-20"
+                    min="0.5"
+                    step="0.5"
+                  />
+                ) : (
+                  <span className="text-sm text-gray-600">{task.estimatedTime}小时</span>
+                )}
+              </div>
+
+              {/* 截止日期 */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium flex items-center">
+                  <Calendar className="w-4 h-4 mr-1" />
+                  截止日期
+                </span>
+                {isEditing ? (
+                  <Input
+                    type="date"
+                    value={editForm.dueDate}
+                    onChange={(e) => setEditForm({...editForm, dueDate: e.target.value})}
+                    className="w-32"
+                  />
+                ) : (
+                  <span className="text-sm text-gray-600">
+                    {task.dueDate ? new Date(task.dueDate).toLocaleDateString('zh-CN') : '未设置'}
+                  </span>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 标签 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center">
+                <Tag className="w-4 h-4 mr-1" />
+                标签
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {isEditing ? (
+                <Input
+                  value={editForm.tags}
+                  onChange={(e) => setEditForm({...editForm, tags: e.target.value})}
+                  placeholder="输入标签，用逗号分隔"
+                />
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {task.tags && task.tags.length > 0 ? (
+                    task.tags.map((tag, index) => (
+                      <span key={index} className="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">
+                        {tag}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-gray-400 italic text-sm">暂无标签</span>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 时间信息 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">时间信息</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-600">创建时间:</span>
+                <span>{new Date(task.createdAt).toLocaleString('zh-CN')}</span>
+              </div>
+              {task.updatedAt && (
+                <div className="flex justify-between">
+                  <span className="text-gray-600">更新时间:</span>
+                  <span>{new Date(task.updatedAt).toLocaleString('zh-CN')}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
