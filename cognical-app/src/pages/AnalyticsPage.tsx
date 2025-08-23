@@ -300,14 +300,15 @@ export default function AnalyticsPage() {
             <TaskStatusChart tasks={tasks} />
             <TaskPriorityChart tasks={tasks} />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <TaskTimelineChart tasks={tasks} />
+          <div className="grid grid-cols-1 gap-6">
             <TaskCompletionRateChart tasks={tasks} />
           </div>
         </TabsContent>
 
-        <TabsContent value="trends" className="mt-6">
-          <TaskTimelineChart tasks={tasks} />
+        <TabsContent value="trends" className="mt-6 space-y-6">
+          <div className="grid grid-cols-1 gap-6">
+            <TaskTimelineChart tasks={tasks} />
+          </div>
         </TabsContent>
 
         <TabsContent value="productivity" className="mt-6">

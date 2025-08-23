@@ -215,13 +215,14 @@ export const NotificationTest: React.FC = () => {
     const checkEnvironment = async () => {
       // 获取初始环境信息
       let info = environmentService.getEnvironmentInfo();
-      
+
       // 如果初始检测没有发现Tauri环境，尝试异步检测
       if (!info.isTauri) {
         addTestResult(`ℹ️ 初始检测: 浏览器环境`);
         addTestResult(`🔍 尝试异步检测Tauri环境...`);
-        
-        const isTauriAsync = await environmentService.detectTauriEnvironmentAsync();
+
+        const isTauriAsync =
+          await environmentService.detectTauriEnvironmentAsync();
         if (isTauriAsync) {
           addTestResult(`✅ 异步检测成功: 确认为Tauri环境`);
           info = environmentService.getEnvironmentInfo(); // 重新获取更新后的信息
@@ -231,14 +232,10 @@ export const NotificationTest: React.FC = () => {
       } else {
         addTestResult(`✅ 初始检测: Tauri环境`);
       }
-      
-      // 检测通知插件（异步）
-      const hasNotif = await environmentService.detectNotificationPluginAsync();
-      const refreshed = environmentService.refreshEnvironmentInfo();
-      setEnvInfo(refreshed);
-      addTestResult(`🔔 通知插件检测: ${hasNotif ? '可用' : '不可用'}`);
+
+      setEnvInfo(info);
     };
-    
+
     checkEnvironment();
   }, []);
 
@@ -369,16 +366,18 @@ export const NotificationTest: React.FC = () => {
       <div className="mt-4">
         <Button
           onClick={async () => {
-            addTestResult('🔍 开始详细环境调试...');
+            addTestResult("🔍 开始详细环境调试...");
             const debugInfo = await debugTauriEnvironment();
             addTestResult(`全局对象存在: ${debugInfo.hasGlobals}`);
             addTestResult(`API调用成功: ${debugInfo.apiWorking}`);
             addTestResult(`用户代理: ${debugInfo.userAgent}`);
-            
+
             // 强制刷新环境信息
             const newInfo = environmentService.refreshEnvironmentInfo();
             setEnvInfo(newInfo);
-            addTestResult(`刷新后环境检测: ${newInfo.isTauri ? 'Tauri' : '浏览器'}`);
+            addTestResult(
+              `刷新后环境检测: ${newInfo.isTauri ? "Tauri" : "浏览器"}`
+            );
           }}
           disabled={isLoading}
           variant="secondary"

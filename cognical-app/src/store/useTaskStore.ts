@@ -83,6 +83,17 @@ export const useTaskStore = create<TaskState>()(
       fetchTasks: async () => {
         const state = get();
 
+        // 安全检查：确保Map对象存在
+        if (!(state.pendingOperations instanceof Map)) {
+          set({ pendingOperations: new Map() });
+        }
+        if (!(state.filteredTasksCache instanceof Map)) {
+          set({ filteredTasksCache: new Map() });
+        }
+        if (!(state.searchCache instanceof Map)) {
+          set({ searchCache: new Map() });
+        }
+
         // 检查缓存是否有效
         if (state.isInitialized && !state.shouldRefreshCache()) {
           return; // 缓存仍然有效，无需重新获取
@@ -196,11 +207,36 @@ export const useTaskStore = create<TaskState>()(
             throw new Error(`任务 ${id} 不存在`);
           }
 
+          const now = new Date().toISOString();
           const updatedTask: Task = {
             ...existingTask,
             ...updates,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           };
+
+          // 如果任务状态变为已完成，设置完成时间
+          if (updatedTask.status === "completed" && !updatedTask.completedAt) {
+            updatedTask.completedAt = now;
+            console.log(
+              "任务被标记为已完成，设置完成时间:",
+              updatedTask.completedAt
+            );
+          }
+
+          // 如果任务状态从已完成变为其他状态，清除完成时间
+          if (updatedTask.status !== "completed" && updatedTask.completedAt) {
+            updatedTask.completedAt = undefined;
+            console.log("任务状态从已完成变为其他状态，清除完成时间");
+          }
+
+          console.log("更新任务数据:", {
+            id: updatedTask.id,
+            title: updatedTask.title,
+            status: updatedTask.status,
+            createdAt: updatedTask.createdAt,
+            completedAt: updatedTask.completedAt,
+            updatedAt: updatedTask.updatedAt,
+          });
 
           if (useSQLite) {
             // 更新SQLite中的任务
@@ -319,19 +355,21 @@ export const useTaskStore = create<TaskState>()(
             throw new Error(`任务 ${id} 不存在`);
           }
 
-          const completedTask: Task = {
-            ...task,
-            status: "completed",
-            completedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
+          console.log("完成任务:", { id, title: task.title });
 
-          await get().updateTask(completedTask.id, completedTask);
+          // 传递更新数据而不是整个任务对象
+          await get().updateTask(id, {
+            status: "completed" as const,
+            completedAt: new Date().toISOString(),
+          });
 
           // 发送任务完成通知
-          await tauriNotificationService.sendTaskCompletedNotification(
-            completedTask
-          );
+          const updatedTask = get().getTaskById(id);
+          if (updatedTask) {
+            await tauriNotificationService.sendTaskCompletedNotification(
+              updatedTask
+            );
+          }
 
           set({ isLoading: false });
         } catch (error) {
@@ -597,12 +635,20 @@ export const useTaskStore = create<TaskState>()(
 
       // 获取缓存的过滤结果
       getCachedFilteredTasks: (filterKey) => {
-        const cached = get().filteredTasksCache.get(filterKey);
+        const state = get();
+
+        // 安全检查：确保Map对象存在
+        if (!(state.filteredTasksCache instanceof Map)) {
+          set({ filteredTasksCache: new Map() });
+          return null;
+        }
+
+        const cached = state.filteredTasksCache.get(filterKey);
         if (!cached) return null;
 
         const now = Date.now();
         if (now - cached.timestamp > CACHE_CONFIG.EXPIRY_TIME) {
-          get().filteredTasksCache.delete(filterKey);
+          state.filteredTasksCache.delete(filterKey);
           return null;
         }
 
@@ -611,6 +657,13 @@ export const useTaskStore = create<TaskState>()(
 
       // 设置缓存的过滤结果
       setCachedFilteredTasks: (filterKey, tasks) => {
+        const state = get();
+
+        // 安全检查：确保Map对象存在
+        if (!(state.filteredTasksCache instanceof Map)) {
+          set({ filteredTasksCache: new Map() });
+        }
+
         const cache = get().filteredTasksCache;
 
         // 限制缓存大小
@@ -629,12 +682,20 @@ export const useTaskStore = create<TaskState>()(
 
       // 获取缓存的搜索结果
       getCachedSearchResults: (searchQuery) => {
-        const cached = get().searchCache.get(searchQuery.toLowerCase());
+        const state = get();
+
+        // 安全检查：确保Map对象存在
+        if (!(state.searchCache instanceof Map)) {
+          set({ searchCache: new Map() });
+          return null;
+        }
+
+        const cached = state.searchCache.get(searchQuery.toLowerCase());
         if (!cached) return null;
 
         const now = Date.now();
         if (now - cached.timestamp > CACHE_CONFIG.EXPIRY_TIME) {
-          get().searchCache.delete(searchQuery.toLowerCase());
+          state.searchCache.delete(searchQuery.toLowerCase());
           return null;
         }
 
@@ -643,6 +704,13 @@ export const useTaskStore = create<TaskState>()(
 
       // 设置缓存的搜索结果
       setCachedSearchResults: (searchQuery, tasks) => {
+        const state = get();
+
+        // 安全检查：确保Map对象存在
+        if (!(state.searchCache instanceof Map)) {
+          set({ searchCache: new Map() });
+        }
+
         const cache = get().searchCache;
         const key = searchQuery.toLowerCase();
 
@@ -663,9 +731,18 @@ export const useTaskStore = create<TaskState>()(
       // 清空所有缓存
       clearCache: () => {
         const state = get();
-        state.filteredTasksCache.clear();
-        state.searchCache.clear();
-        state.pendingOperations.clear();
+
+        // 安全检查：确保Map对象存在
+        if (state.filteredTasksCache instanceof Map) {
+          state.filteredTasksCache.clear();
+        }
+        if (state.searchCache instanceof Map) {
+          state.searchCache.clear();
+        }
+        if (state.pendingOperations instanceof Map) {
+          state.pendingOperations.clear();
+        }
+
         set({
           lastFetchTime: 0,
           filteredTasksCache: new Map(),
@@ -684,6 +761,17 @@ export const useTaskStore = create<TaskState>()(
       // 确保已初始化(懒加载)
       ensureInitialized: async () => {
         const state = get();
+
+        // 安全检查：确保Map对象存在
+        if (!(state.pendingOperations instanceof Map)) {
+          set({ pendingOperations: new Map() });
+        }
+        if (!(state.filteredTasksCache instanceof Map)) {
+          set({ filteredTasksCache: new Map() });
+        }
+        if (!(state.searchCache instanceof Map)) {
+          set({ searchCache: new Map() });
+        }
 
         if (state.isInitialized && !state.shouldRefreshCache()) {
           return; // 已初始化且缓存未过期
@@ -715,6 +803,28 @@ export const useTaskStore = create<TaskState>()(
       name: "task-storage",
       // 只在不使用SQLite时持久化到localStorage
       skipHydration: useSQLite,
+      // 排除包含Map对象的属性，避免序列化问题
+      partialize: (state) => ({
+        tasks: state.tasks,
+        isLoading: state.isLoading,
+        error: state.error,
+        lastFetchTime: state.lastFetchTime,
+        cacheExpiryTime: state.cacheExpiryTime,
+        isInitialized: state.isInitialized,
+        // 排除Map对象，在hydration时重新创建
+        // pendingOperations: 不持久化
+        // filteredTasksCache: 不持久化
+        // searchCache: 不持久化
+      }),
+      // 在恢复状态时重新初始化Map对象
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          // 确保Map对象正确初始化
+          state.pendingOperations = new Map();
+          state.filteredTasksCache = new Map();
+          state.searchCache = new Map();
+        }
+      },
     }
   )
 );

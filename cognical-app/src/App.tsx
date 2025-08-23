@@ -7,39 +7,29 @@ import { ShortcutHelp } from './components/ShortcutHelp';
 import { useKeyboardShortcuts, getDefaultShortcuts } from './hooks/useKeyboardShortcuts';
 import { useResponsive } from './hooks/useResponsive';
 import { Button } from './components/ui/button';
+import ErrorBoundary from './components/ErrorBoundary';
+
+// 在开发环境中导入调试工具
+if (import.meta.env.DEV) {
+  import('./debug/TaskChartDebug');
+  import('./debug/TaskChartTest');
+}
 
 // 懒加载组件
 const Dashboard = lazy(() => import('./components/Dashboard'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const TaskDetail = lazy(() => import('./components/TaskDetail'));
-const TaskList = lazy(() => import('./components/TaskList'));
-// const SearchPage = lazy(() => import('./pages/SearchPage'));
-// const TagCategoryPage = lazy(() => import('./pages/TagCategoryPage'));
-// 临时的简化组件
-const SearchPage = ({ onTaskSelect, onTaskEdit }: any) => (
-  <div className="p-6">
-    <h1 className="text-2xl font-bold text-gray-900">任务搜索</h1>
-    <p className="text-gray-600">搜索功能正在开发中...</p>
-  </div>
-);
-const TagCategoryPage = ({ onTagSelect, onCategorySelect, onTasksFilter }: any) => (
-  <div className="p-6">
-    <h1 className="text-2xl font-bold text-gray-900">标签与分类</h1>
-    <p className="text-gray-600">标签管理功能正在开发中...</p>
-  </div>
-);
-const StatisticsPage = lazy(() => import('./pages/StatisticsPage'));
+const IntegratedTaskManager = lazy(() => import('./components/IntegratedTaskManager.tsx'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const SettingsPage = lazy(() => import('./components/Settings'));
-const Analytics = lazy(() => import('./components/Analytics'));
+const AIAssistant = lazy(() => import('./components/AIAssistant'));
 const DatabaseTest = lazy(() => import('./components/DatabaseTest'));
 const TestRunner = lazy(() => import('./components/TestRunner'));
-const AIAssistant = lazy(() => import('./components/AIAssistant'));
 
 // 导入优化的加载组件
 import LoadingSpinner from './components/LoadingSpinner';
 
-type Page = 'dashboard' | 'calendar' | 'tasks' | 'task-list' | 'search' | 'tags' | 'statistics' | 'data-analytics' | 'settings' | 'analytics' | 'ai-assistant' | 'db-test' | 'test-runner';
+type Page = 'dashboard' | 'calendar' | 'task-manager' | 'data-analytics' | 'ai-assistant' | 'settings' | 'tasks' | 'db-test' | 'test-runner';
 
 function App() {
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
@@ -52,7 +42,24 @@ function App() {
 
   // 初始化时获取任务数据
   useEffect(() => {
-    fetchTasks();
+    console.log('App 组件初始化，开始获取任务数据...');
+    
+    // 将store暴露到全局对象，方便调试
+    (window as any).useTaskStore = useTaskStore;
+    
+    // 检查store状态
+    const state = useTaskStore.getState();
+    console.log('Store 状态检查:', {
+      isInitialized: state.isInitialized,
+      hasPendingOperations: state.pendingOperations instanceof Map,
+      hasFilteredCache: state.filteredTasksCache instanceof Map,
+      hasSearchCache: state.searchCache instanceof Map,
+      tasksCount: state.tasks.length
+    });
+    
+    fetchTasks().catch(error => {
+      console.error('初始化获取任务失败:', error);
+    });
   }, [fetchTasks]);
 
   // 移动端自动收起侧边栏
@@ -68,10 +75,10 @@ function App() {
   const shortcuts = getDefaultShortcuts({
     goToDashboard: () => setCurrentPage('dashboard'),
     goToCalendar: () => setCurrentPage('calendar'),
-    goToTaskList: () => setCurrentPage('task-list'),
-    goToTasks: () => setCurrentPage('tasks'),
+    goToTaskList: () => setCurrentPage('task-manager'),
+    goToTasks: () => setCurrentPage('task-manager'),
     goToAIAssistant: () => setCurrentPage('ai-assistant'),
-    goToAnalytics: () => setCurrentPage('analytics'),
+    goToAnalytics: () => setCurrentPage('data-analytics'),
     goToSettings: () => setCurrentPage('settings'),
     showHelp: () => setShowShortcutHelp(true),
   });
@@ -83,20 +90,21 @@ function App() {
     localStorage.setItem('cognical-guide-completed', 'true');
   };
 
+  // 环境检测 - 开发工具仅在开发环境显示
+  const isDevelopment = import.meta.env.DEV;
+  
   const navigation = [
     { id: 'dashboard', name: '仪表板', icon: Brain, guide: 'dashboard' },
     { id: 'calendar', name: '日程视图', icon: Calendar, guide: 'calendar' },
-    { id: 'task-list', name: '任务列表', icon: List },
-    { id: 'search', name: '搜索任务', icon: Search, guide: 'search' },
-    { id: 'tags', name: '标签分类', icon: Tag, guide: 'tags' },
-    { id: 'statistics', name: '数据统计', icon: BarChart3, guide: 'statistics' },
+    { id: 'task-manager', name: '任务管理', icon: List, guide: 'task-manager' },
     { id: 'data-analytics', name: '数据分析', icon: TrendingUp, guide: 'data-analytics' },
-    { id: 'tasks', name: '任务详情', icon: CheckSquare },
     { id: 'ai-assistant', name: 'AI助手', icon: Brain, guide: 'ai-assistant' },
-    { id: 'analytics', name: '统计分析', icon: BarChart3, guide: 'analytics' },
     { id: 'settings', name: '设置', icon: Settings, guide: 'settings' },
-    { id: 'db-test', name: '数据库测试', icon: Database },
-    { id: 'test-runner', name: '测试运行器', icon: CheckSquare },
+    // 开发工具 - 仅开发环境显示
+    ...(isDevelopment ? [
+      { id: 'db-test', name: '数据库测试', icon: Database },
+      { id: 'test-runner', name: '测试运行器', icon: CheckSquare },
+    ] : []),
   ];
 
   const renderPage = () => {
@@ -113,57 +121,25 @@ function App() {
           setSelectedTaskId(taskId);
           setCurrentPage('tasks');
         }} />;
-      case 'task-list':
-        return <TaskList 
-          onTaskSelect={(taskId) => {
-            setSelectedTaskId(taskId);
-            setCurrentPage('tasks');
-          }}
-          onTaskEdit={(taskId: number) => {
-            console.log('TaskList onTaskEdit 被调用，任务ID:', taskId);
-            setSelectedTaskId(taskId);
-            setCurrentPage('tasks');
-          }}
-        />;
-      case 'search':
-        return <SearchPage
+      case 'task-manager':
+        return <IntegratedTaskManager 
           onTaskSelect={(taskId: number) => {
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
           }}
           onTaskEdit={(taskId: number) => {
-            console.log('SearchPage onTaskEdit 被调用，任务ID:', taskId);
+            console.log('IntegratedTaskManager onTaskEdit 被调用，任务ID:', taskId);
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
-          }}
-        />;
-      case 'tags':
-        return <TagCategoryPage
-          onTagSelect={(tag: any) => {
-            console.log('标签被选中:', tag.name);
-            // 可以在这里处理标签选中后的操作
-          }}
-          onCategorySelect={(category: any) => {
-            console.log('分类被选中:', category.name);
-            // 可以在这里处理分类选中后的操作
-          }}
-          onTasksFilter={(filterType: string, filterId: string) => {
-            console.log(`根据${filterType === 'tag' ? '标签' : '分类'}过滤任务:`, filterId);
-            // 可以在这里处理过滤操作，跳转到搜索页面并应用过滤条件
-            setCurrentPage('search');
           }}
         />;
       case 'tasks':
         return <TaskDetail 
           taskId={selectedTaskId} 
-          onBack={() => setCurrentPage('task-list')}
+          onBack={() => setCurrentPage('task-manager')}
         />;
-      case 'statistics':
-        return <StatisticsPage />;
       case 'data-analytics':
         return <AnalyticsPage />;
-      case 'analytics':
-        return <Analytics />;
       case 'ai-assistant':
         return <AIAssistant />;
       case 'settings':
@@ -182,7 +158,8 @@ function App() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <ErrorBoundary>
+      <div className="flex h-screen bg-gray-50">
       {/* 移动端遮罩层 */}
       {isMobile && sidebarOpen && (
         <div 
@@ -241,7 +218,7 @@ function App() {
         {(sidebarOpen || isMobile) && (
           <div className="absolute bottom-0 left-0 right-0 p-6 border-t">
             <div className="flex items-center justify-between">
-              <div className="text-xs text-gray-500">版本 0.1.0</div>
+              <div className="text-xs text-gray-500">版本 0.1.1</div>
               <Button
                 variant="ghost"
                 size="sm"
@@ -307,7 +284,8 @@ function App() {
       />
 
       <QuickStartTip onStartGuide={() => setShowUserGuide(true)} />
-    </div>
+      </div>
+    </ErrorBoundary>
   );
 }
 

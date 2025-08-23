@@ -181,6 +181,10 @@ export function TaskPriorityChart({ tasks }: TaskChartsProps) {
 
 export function TaskTimelineChart({ tasks }: TaskChartsProps) {
   const timelineData = useMemo(() => {
+    // 调试信息：输出任务数据
+    console.log('TaskTimelineChart - 接收到的任务数据:', tasks);
+    console.log('任务总数:', tasks.length);
+    
     // 获取最近30天的数据
     const days = 30;
     const data = [];
@@ -190,15 +194,28 @@ export function TaskTimelineChart({ tasks }: TaskChartsProps) {
       date.setDate(date.getDate() - i);
       const dateStr = date.toISOString().split('T')[0];
       
-      const created = tasks.filter(t => 
-        t.createdAt.startsWith(dateStr)
-      ).length;
+      const created = tasks.filter(t => {
+        const taskCreatedDate = t.createdAt ? t.createdAt.split('T')[0] : null;
+        return taskCreatedDate === dateStr;
+      }).length;
       
-      const completed = tasks.filter(t => 
-        t.status === 'completed' && 
-        t.completedAt && 
-        t.completedAt.startsWith(dateStr)
-      ).length;
+      const completed = tasks.filter(t => {
+        const taskCompletedDate = t.completedAt ? t.completedAt.split('T')[0] : null;
+        return t.status === 'completed' && taskCompletedDate === dateStr;
+      }).length;
+      
+      // 调试：输出今天的数据
+      if (i === 0) {
+        console.log(`今天 (${dateStr}) 的数据:`, { created, completed });
+        console.log('今天创建的任务:', tasks.filter(t => {
+          const taskCreatedDate = t.createdAt ? t.createdAt.split('T')[0] : null;
+          return taskCreatedDate === dateStr;
+        }));
+        console.log('今天完成的任务:', tasks.filter(t => {
+          const taskCompletedDate = t.completedAt ? t.completedAt.split('T')[0] : null;
+          return t.status === 'completed' && taskCompletedDate === dateStr;
+        }));
+      }
       
       data.push({
         date: dateStr,
@@ -208,6 +225,7 @@ export function TaskTimelineChart({ tasks }: TaskChartsProps) {
       });
     }
     
+    console.log('生成的时间线数据:', data);
     return data;
   }, [tasks]);
 
@@ -224,32 +242,41 @@ export function TaskTimelineChart({ tasks }: TaskChartsProps) {
       <CardContent>
         <div className="space-y-4">
           {/* 图表 */}
-          <div className="h-48 flex items-end justify-between border-b border-l pb-2 pl-2">
-            {timelineData.map((data, index) => (
-              <div key={index} className="flex flex-col items-center space-y-1 flex-1 max-w-8">
-                <div className="flex space-x-0.5 items-end h-32">
-                  <div
-                    className="bg-blue-500 w-1.5 rounded-t transition-all duration-300 hover:bg-blue-600"
-                    style={{ 
-                      height: `${(data.created / maxValue) * 100}%`,
-                      minHeight: data.created > 0 ? '2px' : '0'
-                    }}
-                    title={`创建: ${data.created}个`}
-                  />
-                  <div
-                    className="bg-green-500 w-1.5 rounded-t transition-all duration-300 hover:bg-green-600"
-                    style={{ 
-                      height: `${(data.completed / maxValue) * 100}%`,
-                      minHeight: data.completed > 0 ? '2px' : '0'
-                    }}
-                    title={`完成: ${data.completed}个`}
-                  />
-                </div>
-                <span className="text-xs text-gray-500 transform rotate-45 origin-bottom-left">
-                  {data.display}
-                </span>
-              </div>
-            ))}
+          <div className="h-48 flex items-end justify-between border-b border-l pb-8 pl-2">
+            <div className="flex items-end justify-between w-full">
+              {timelineData.map((data, index) => {
+                // 更严格的标签显示策略：每6个数据点显示一个标签，及第一个和最后一个
+                const shouldShowLabel = index === 0 || index === timelineData.length - 1 || index % 6 === 0;
+                
+                return (
+                  <div key={index} className="flex flex-col items-center space-y-1 flex-1 min-w-0">
+                    <div className="flex space-x-0.5 items-end h-32">
+                      <div
+                        className="bg-blue-500 w-1.5 rounded-t transition-all duration-300 hover:bg-blue-600"
+                        style={{ 
+                          height: `${(data.created / maxValue) * 100}%`,
+                          minHeight: data.created > 0 ? '2px' : '0'
+                        }}
+                        title={`创建: ${data.created}个`}
+                      />
+                      <div
+                        className="bg-green-500 w-1.5 rounded-t transition-all duration-300 hover:bg-green-600"
+                        style={{ 
+                          height: `${(data.completed / maxValue) * 100}%`,
+                          minHeight: data.completed > 0 ? '2px' : '0'
+                        }}
+                        title={`完成: ${data.completed}个`}
+                      />
+                    </div>
+                    {shouldShowLabel && (
+                      <span className="text-xs text-gray-500 whitespace-nowrap transform rotate-45 origin-bottom-left text-center mt-2">
+                        {data.display}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* 图例 */}
