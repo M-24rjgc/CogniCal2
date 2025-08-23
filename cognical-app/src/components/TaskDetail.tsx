@@ -17,6 +17,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { useTaskStore } from '../store/useTaskStore';
+import { directDeleteConfirm } from '../lib/dialog/DirectDeleteConfirm';
 
 interface TaskDetailProps {
   taskId: number | null;
@@ -72,11 +73,30 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
     setIsEditing(false);
   };
 
-  const handleDelete = () => {
-    if (!task) return;
-    if (confirm('确定要删除这个任务吗？')) {
-      deleteTask(task.id);
-      onBack?.();
+  const handleDelete = async () => {
+    console.log('=== TaskDetail 删除按钮被点击 ===');
+    if (!task) {
+      console.log('没有选中的任务，无法删除');
+      return;
+    }
+    
+    console.log('任务信息:', { id: task.id, title: task.title });
+    
+    try {
+      const confirmed = await directDeleteConfirm();
+      console.log('确认结果:', confirmed);
+      
+      if (confirmed) {
+        console.log('开始执行删除操作...');
+        deleteTask(task.id);
+        console.log('删除函数已调用，准备返回上一页');
+        onBack?.();
+        console.log('返回函数已调用');
+      } else {
+        console.log('用户取消删除');
+      }
+    } catch (error) {
+      console.error('删除过程出错:', error);
     }
   };
 

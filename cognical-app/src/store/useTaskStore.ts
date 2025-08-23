@@ -187,14 +187,17 @@ export const useTaskStore = create<TaskState>()(
 
       // 删除任务
       deleteTask: async (id) => {
+        console.log("useTaskStore deleteTask 被调用，任务ID:", id);
         set({ isLoading: true, error: null });
 
         try {
           if (useSQLite) {
             // 从SQLite删除任务
+            console.log("使用SQLite删除任务，ID:", id);
             await databaseService.deleteTask(id);
           } else {
             // 从localStorage删除任务（兼容Web环境）
+            console.log("使用localStorage删除任务，ID:", id);
             const tasks = get().tasks;
             const updatedTasks = tasks.filter((t) => t.id !== id);
             localStorage.setItem("tasks", JSON.stringify(updatedTasks));
@@ -233,6 +236,7 @@ export const useTaskStore = create<TaskState>()(
             await get().fetchTasks();
           }
 
+          console.log("任务删除成功，ID:", id);
           set({ isLoading: false });
         } catch (error) {
           console.error("删除任务失败:", error);

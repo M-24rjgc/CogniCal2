@@ -7,6 +7,7 @@ import { canUseSQLite } from '../lib/db/initDatabase';
 import { useTaskStore } from '../store/useTaskStore';
 import { toast } from './ui/use-toast';
 import { useConfig } from '../hooks/useConfig';
+import { showConfirmDialog } from '../lib/dialog/ConfirmationDialog';
 
 export const DatabaseSettings: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
@@ -162,7 +163,12 @@ export const DatabaseSettings: React.FC = () => {
 
   // 清除所有数据
   const handleClearData = async () => {
-    if (!confirm('确定要清除所有数据吗？此操作不可恢复！')) {
+    const confirmed = await showConfirmDialog(
+      '确定要清除所有数据吗？此操作不可恢复！建议在清除前先导出备份。',
+      '清除所有数据'
+    );
+    
+    if (!confirmed) {
       return;
     }
     

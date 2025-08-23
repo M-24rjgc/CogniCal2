@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTaskStore } from '../store/useTaskStore';
 import { Task } from '../types/Task';
 import TaskItem from './TaskItem';
+import { showConfirmDialog } from '../lib/dialog/ConfirmationDialog';
 
 interface TaskListProps {
   onTaskSelect: (taskId: number) => void;
@@ -124,7 +125,7 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
   }, [filteredAndSortedTasks]);
 
   // 批量操作
-  const handleBatchAction = useCallback((action: 'complete' | 'delete' | 'start' | 'pause') => {
+  const handleBatchAction = useCallback(async (action: 'complete' | 'delete' | 'start' | 'pause') => {
     const selectedTaskIds = Array.from(selectedTasks);
     
     switch (action) {
@@ -134,7 +135,8 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
         });
         break;
       case 'delete':
-        if (confirm(`确定要删除选中的 ${selectedTaskIds.length} 个任务吗？`)) {
+        const confirmed = await showConfirmDialog(`确定要删除选中的 ${selectedTaskIds.length} 个任务吗？此操作无法撤销。`, '批量删除任务');
+        if (confirmed) {
           selectedTaskIds.forEach(id => {
             deleteTask(id);
           });

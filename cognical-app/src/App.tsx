@@ -51,6 +51,7 @@ function App() {
   const shortcuts = getDefaultShortcuts({
     goToDashboard: () => setCurrentPage('dashboard'),
     goToCalendar: () => setCurrentPage('calendar'),
+    goToTaskList: () => setCurrentPage('task-list'),
     goToTasks: () => setCurrentPage('tasks'),
     goToAIAssistant: () => setCurrentPage('ai-assistant'),
     goToAnalytics: () => setCurrentPage('analytics'),
@@ -68,6 +69,7 @@ function App() {
   const navigation = [
     { id: 'dashboard', name: '仪表板', icon: Brain, guide: 'dashboard' },
     { id: 'calendar', name: '日程视图', icon: Calendar, guide: 'calendar' },
+    { id: 'task-list', name: '任务列表', icon: List },
     { id: 'tasks', name: '任务详情', icon: CheckSquare },
     { id: 'ai-assistant', name: 'AI助手', icon: Brain, guide: 'ai-assistant' },
     { id: 'analytics', name: '统计分析', icon: BarChart3, guide: 'analytics' },
@@ -79,9 +81,17 @@ function App() {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard onTaskSelect={setSelectedTaskId} />;
+        return <Dashboard onTaskSelect={(taskId) => {
+          console.log('Dashboard 任务选择，任务ID:', taskId);
+          setSelectedTaskId(taskId);
+          setCurrentPage('tasks');
+        }} />;
       case 'calendar':
-        return <CalendarView onTaskSelect={setSelectedTaskId} />;
+        return <CalendarView onTaskSelect={(taskId) => {
+          console.log('CalendarView 任务选择，任务ID:', taskId);
+          setSelectedTaskId(taskId);
+          setCurrentPage('tasks');
+        }} />;
       case 'task-list':
         return <TaskList 
           onTaskSelect={(taskId) => {
@@ -89,6 +99,7 @@ function App() {
             setCurrentPage('tasks');
           }}
           onTaskEdit={(taskId) => {
+            console.log('TaskList onTaskEdit 被调用，任务ID:', taskId);
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
           }}
@@ -109,7 +120,11 @@ function App() {
       case 'test-runner':
         return <TestRunner />;
       default:
-        return <Dashboard onTaskSelect={setSelectedTaskId} />;
+        return <Dashboard onTaskSelect={(taskId) => {
+          console.log('Dashboard 默认任务选择，任务ID:', taskId);
+          setSelectedTaskId(taskId);
+          setCurrentPage('tasks');
+        }} />;
     }
   };
 

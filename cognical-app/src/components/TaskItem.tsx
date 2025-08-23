@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Task } from '../types/Task';
+import { directDeleteConfirm } from '../lib/dialog/DirectDeleteConfirm';
 
 interface TaskItemProps {
   task: Task;
@@ -38,14 +39,30 @@ const TaskItem = memo(({
   }, [task.id, task.status, onStatusChange]);
 
   const handleEdit = useCallback(() => {
+    console.log('编辑按钮被点击，任务ID:', task.id);
     onEdit(task.id);
   }, [task.id, onEdit]);
 
-  const handleDelete = useCallback(() => {
-    if (confirm('确定要删除这个任务吗？')) {
-      onDelete(task.id);
+  const handleDelete = useCallback(async () => {
+    console.log('=== 删除按钮被点击 ===');
+    console.log('任务ID:', task.id);
+    console.log('任务标题:', task.title);
+    
+    try {
+      const confirmed = await directDeleteConfirm();
+      console.log('确认结果:', confirmed);
+      
+      if (confirmed) {
+        console.log('开始执行删除操作...');
+        onDelete(task.id);
+        console.log('删除函数已调用');
+      } else {
+        console.log('用户取消删除');
+      }
+    } catch (error) {
+      console.error('删除过程出错:', error);
     }
-  }, [task.id, onDelete]);
+  }, [task.id, task.title, onDelete]);
 
   const handleTaskClick = useCallback(() => {
     onTaskClick(task.id);

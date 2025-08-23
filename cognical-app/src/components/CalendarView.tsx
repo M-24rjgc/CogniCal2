@@ -376,7 +376,10 @@ export default function CalendarView({ onTaskSelect }: CalendarViewProps) {
                           variant="ghost"
                           size="sm"
                           className="p-1 h-auto"
-                          onClick={() => onTaskSelect?.(task.id)}
+                          onClick={() => {
+                            console.log('CalendarView 编辑按钮被点击，任务ID:', task.id);
+                            onTaskSelect?.(task.id);
+                          }}
                         >
                           <Edit3 className="h-4 w-4 text-gray-400 hover:text-blue-500" />
                         </Button>
