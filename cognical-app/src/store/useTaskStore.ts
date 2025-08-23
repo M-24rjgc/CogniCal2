@@ -16,6 +16,7 @@ interface TaskState {
   updateTask: (id: number, updates: Partial<Task>) => Promise<Task>;
   deleteTask: (id: number) => Promise<void>;
   completeTask: (id: number) => Promise<void>;
+  reorderTasks: (taskIds: number[]) => Promise<void>;
 
   // 批量操作方法
   updateMultipleTasks: (
@@ -274,6 +275,48 @@ export const useTaskStore = create<TaskState>()(
         } catch (error) {
           console.error("完成任务失败:", error);
           set({ error: "完成任务失败", isLoading: false });
+          throw error;
+        }
+      },
+
+      // 重新排序任务
+      reorderTasks: async (taskIds) => {
+        set({ isLoading: true, error: null });
+
+        try {
+          const currentTasks = get().tasks;
+          const orderedTasks: Task[] = [];
+          
+          // 按照新的顺序重新排列任务
+          taskIds.forEach(id => {
+            const task = currentTasks.find(t => t.id === id);
+            if (task) {
+              orderedTasks.push(task);
+            }
+          });
+          
+          // 添加不在排序列表中的任务
+          currentTasks.forEach(task => {
+            if (!taskIds.includes(task.id)) {
+              orderedTasks.push(task);
+            }
+          });
+
+          // 更新存储
+          if (useSQLite) {
+            // 对于SQLite，我们可以添加一个order字段来保存顺序
+            // 目前先简单地更新tasks数组
+            set({ tasks: orderedTasks });
+          } else {
+            // 更新localStorage
+            localStorage.setItem("tasks", JSON.stringify(orderedTasks));
+            set({ tasks: orderedTasks });
+          }
+
+          set({ isLoading: false });
+        } catch (error) {
+          console.error("重新排序任务失败:", error);
+          set({ error: "重新排序任务失败", isLoading: false });
           throw error;
         }
       },
