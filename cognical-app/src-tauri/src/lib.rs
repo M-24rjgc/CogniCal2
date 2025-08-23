@@ -60,7 +60,6 @@ async fn parse_natural_language(input: String) -> Result<serde_json::Value, Stri
     
     let input_lower = input.to_lowercase();
     let mut priority = 1;
-    let mut energy_level = 1;
     let mut estimated_duration = 30;
     
     // 简单的关键词匹配
@@ -68,14 +67,6 @@ async fn parse_natural_language(input: String) -> Result<serde_json::Value, Stri
         priority = 3;
     } else if input_lower.contains("一般") {
         priority = 2;
-    }
-    
-    if input_lower.contains("需要专注") || input_lower.contains("复杂") {
-        energy_level = 3;
-    } else if input_lower.contains("简单") || input_lower.contains("轻松") {
-        energy_level = 1;
-    } else {
-        energy_level = 2;
     }
     
     // 时间估算
@@ -106,18 +97,12 @@ async fn parse_natural_language(input: String) -> Result<serde_json::Value, Stri
     Ok(serde_json::json!({
         "title": input.trim(),
         "priority": priority,
-        "energy_level": energy_level,
         "estimated_duration": estimated_duration,
         "suggestions": {
             "priority_reason": match priority {
                 3 => "检测到紧急或重要关键词",
                 2 => "检测到一般优先级关键词",
                 _ => "默认优先级"
-            },
-            "energy_reason": match energy_level {
-                3 => "检测到需要高专注度的关键词",
-                1 => "检测到简单任务关键词",
-                _ => "中等精力需求"
             },
             "duration_reason": format!("估算时长: {} 分钟", estimated_duration)
         }
