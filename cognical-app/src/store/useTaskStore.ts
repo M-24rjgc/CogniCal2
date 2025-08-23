@@ -10,6 +10,16 @@ interface TaskState {
   isLoading: boolean;
   error: string | null;
 
+  // 缓存和性能相关
+  lastFetchTime: number;
+  cacheExpiryTime: number; // 缓存过期时间(毫秒)
+  isInitialized: boolean;
+  pendingOperations: Map<string, Promise<any>>; // 防止重复操作
+
+  // 分页和过滤缓存
+  filteredTasksCache: Map<string, { tasks: Task[]; timestamp: number }>;
+  searchCache: Map<string, { tasks: Task[]; timestamp: number }>;
+
   // 操作方法
   fetchTasks: () => Promise<void>;
   addTask: (task: Omit<Task, "id">) => Promise<Task>;
@@ -32,7 +42,23 @@ interface TaskState {
   getTasksByPriority: (priority: string) => Task[];
   getTasksDueToday: () => Task[];
   getTasksOverdue: () => Task[];
+
+  // 缓存和性能方法
+  getCachedFilteredTasks: (filterKey: string) => Task[] | null;
+  setCachedFilteredTasks: (filterKey: string, tasks: Task[]) => void;
+  getCachedSearchResults: (searchQuery: string) => Task[] | null;
+  setCachedSearchResults: (searchQuery: string, tasks: Task[]) => void;
+  clearCache: () => void;
+  shouldRefreshCache: () => boolean;
+  ensureInitialized: () => Promise<void>;
 }
+
+// 缓存配置
+const CACHE_CONFIG = {
+  EXPIRY_TIME: 5 * 60 * 1000, // 5分钟缓存过期
+  MAX_CACHE_SIZE: 50, // 最大缓存条目数
+  SEARCH_CACHE_SIZE: 20, // 搜索缓存大小
+};
 
 // 使用SQLite或localStorage，取决于环境
 const useSQLite = environmentService.canUseSQLite();
@@ -45,27 +71,63 @@ export const useTaskStore = create<TaskState>()(
       isLoading: false,
       error: null,
 
-      // 获取所有任务
+      // 缓存和性能相关状态
+      lastFetchTime: 0,
+      cacheExpiryTime: CACHE_CONFIG.EXPIRY_TIME,
+      isInitialized: false,
+      pendingOperations: new Map(),
+      filteredTasksCache: new Map(),
+      searchCache: new Map(),
+
+      // 获取所有任务(带缓存)
       fetchTasks: async () => {
-        set({ isLoading: true, error: null });
+        const state = get();
 
-        try {
-          let tasks: Task[];
-
-          if (useSQLite) {
-            // 从SQLite获取任务
-            tasks = await databaseService.getAllTasks();
-          } else {
-            // 从localStorage获取任务（兼容Web环境）
-            const tasksJson = localStorage.getItem("tasks");
-            tasks = tasksJson ? JSON.parse(tasksJson) : [];
-          }
-
-          set({ tasks, isLoading: false });
-        } catch (error) {
-          console.error("获取任务失败:", error);
-          set({ error: "获取任务失败", isLoading: false });
+        // 检查缓存是否有效
+        if (state.isInitialized && !state.shouldRefreshCache()) {
+          return; // 缓存仍然有效，无需重新获取
         }
+
+        // 防止重复请求
+        const fetchKey = "fetchTasks";
+        if (state.pendingOperations.has(fetchKey)) {
+          return await state.pendingOperations.get(fetchKey);
+        }
+
+        const fetchPromise = (async () => {
+          set({ isLoading: true, error: null });
+
+          try {
+            let tasks: Task[];
+
+            if (useSQLite) {
+              // 从SQLite获取任务
+              tasks = await databaseService.getAllTasks();
+            } else {
+              // 从localStorage获取任务（兼容Web环境）
+              const tasksJson = localStorage.getItem("tasks");
+              tasks = tasksJson ? JSON.parse(tasksJson) : [];
+            }
+
+            set({
+              tasks,
+              isLoading: false,
+              lastFetchTime: Date.now(),
+              isInitialized: true,
+            });
+
+            // 清空过时的缓存
+            get().clearCache();
+          } catch (error) {
+            console.error("获取任务失败:", error);
+            set({ error: "获取任务失败", isLoading: false });
+          } finally {
+            get().pendingOperations.delete(fetchKey);
+          }
+        })();
+
+        state.pendingOperations.set(fetchKey, fetchPromise);
+        return await fetchPromise;
       },
 
       // 添加任务
@@ -286,17 +348,17 @@ export const useTaskStore = create<TaskState>()(
         try {
           const currentTasks = get().tasks;
           const orderedTasks: Task[] = [];
-          
+
           // 按照新的顺序重新排列任务
-          taskIds.forEach(id => {
-            const task = currentTasks.find(t => t.id === id);
+          taskIds.forEach((id) => {
+            const task = currentTasks.find((t) => t.id === id);
             if (task) {
               orderedTasks.push(task);
             }
           });
-          
+
           // 添加不在排序列表中的任务
-          currentTasks.forEach(task => {
+          currentTasks.forEach((task) => {
             if (!taskIds.includes(task.id)) {
               orderedTasks.push(task);
             }
@@ -529,6 +591,124 @@ export const useTaskStore = create<TaskState>()(
           const dueDate = new Date(task.dueDate);
           return dueDate < now;
         });
+      },
+
+      // 智能缓存和性能方法
+
+      // 获取缓存的过滤结果
+      getCachedFilteredTasks: (filterKey) => {
+        const cached = get().filteredTasksCache.get(filterKey);
+        if (!cached) return null;
+
+        const now = Date.now();
+        if (now - cached.timestamp > CACHE_CONFIG.EXPIRY_TIME) {
+          get().filteredTasksCache.delete(filterKey);
+          return null;
+        }
+
+        return cached.tasks;
+      },
+
+      // 设置缓存的过滤结果
+      setCachedFilteredTasks: (filterKey, tasks) => {
+        const cache = get().filteredTasksCache;
+
+        // 限制缓存大小
+        if (cache.size >= CACHE_CONFIG.MAX_CACHE_SIZE) {
+          const firstKey = cache.keys().next().value;
+          if (firstKey !== undefined) {
+            cache.delete(firstKey);
+          }
+        }
+
+        cache.set(filterKey, {
+          tasks: [...tasks], // 创建副本防止变异
+          timestamp: Date.now(),
+        });
+      },
+
+      // 获取缓存的搜索结果
+      getCachedSearchResults: (searchQuery) => {
+        const cached = get().searchCache.get(searchQuery.toLowerCase());
+        if (!cached) return null;
+
+        const now = Date.now();
+        if (now - cached.timestamp > CACHE_CONFIG.EXPIRY_TIME) {
+          get().searchCache.delete(searchQuery.toLowerCase());
+          return null;
+        }
+
+        return cached.tasks;
+      },
+
+      // 设置缓存的搜索结果
+      setCachedSearchResults: (searchQuery, tasks) => {
+        const cache = get().searchCache;
+        const key = searchQuery.toLowerCase();
+
+        // 限制搜索缓存大小
+        if (cache.size >= CACHE_CONFIG.SEARCH_CACHE_SIZE) {
+          const firstKey = cache.keys().next().value;
+          if (firstKey !== undefined) {
+            cache.delete(firstKey);
+          }
+        }
+
+        cache.set(key, {
+          tasks: [...tasks], // 创建副本防止变异
+          timestamp: Date.now(),
+        });
+      },
+
+      // 清空所有缓存
+      clearCache: () => {
+        const state = get();
+        state.filteredTasksCache.clear();
+        state.searchCache.clear();
+        state.pendingOperations.clear();
+        set({
+          lastFetchTime: 0,
+          filteredTasksCache: new Map(),
+          searchCache: new Map(),
+          pendingOperations: new Map(),
+        });
+      },
+
+      // 判断是否需要刷新缓存
+      shouldRefreshCache: () => {
+        const state = get();
+        const now = Date.now();
+        return now - state.lastFetchTime > state.cacheExpiryTime;
+      },
+
+      // 确保已初始化(懒加载)
+      ensureInitialized: async () => {
+        const state = get();
+
+        if (state.isInitialized && !state.shouldRefreshCache()) {
+          return; // 已初始化且缓存未过期
+        }
+
+        // 防止重复初始化
+        const initKey = "initialize";
+        if (state.pendingOperations.has(initKey)) {
+          return await state.pendingOperations.get(initKey);
+        }
+
+        const initPromise = (async () => {
+          try {
+            await get().fetchTasks();
+            set({
+              isInitialized: true,
+              lastFetchTime: Date.now(),
+            });
+          } finally {
+            get().pendingOperations.delete(initKey);
+          }
+        })();
+
+        state.pendingOperations.set(initKey, initPromise);
+        return await initPromise;
       },
     }),
     {

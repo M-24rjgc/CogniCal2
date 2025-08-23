@@ -58,3 +58,5 @@ export function SortableItem({
     </div>
   );
 }
+
+export default SortableItem;

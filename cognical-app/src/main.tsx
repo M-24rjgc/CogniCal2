@@ -9,6 +9,7 @@ import { configService } from './lib/config/ConfigService'
 import { environmentService } from './lib/environment/EnvironmentService'
 import { useTaskStore } from './store/useTaskStore'
 import { directDeleteConfirm } from './lib/dialog/DirectDeleteConfirm'
+import { runDeleteFunctionTest } from './lib/testing/DeleteFunctionTest'
 
 // 自动化测试函数
 async function runAutomatedTest() {
@@ -135,8 +136,18 @@ async function initApp() {
     )
     
     // 在应用加载完成后运行自动化测试
-    setTimeout(() => {
-      runAutomatedTest();
+    setTimeout(async () => {
+      await runAutomatedTest();
+      
+      // 运行删除功能专项测试
+      console.log('\n🔍 开始删除功能专项验证...');
+      await runDeleteFunctionTest();
+      
+      // 在浏览器环境中提供全局测试函数
+      if (!environmentService.canUseSQLite()) {
+        (window as any).testDelete = runDeleteFunctionTest;
+        console.log('\n🌐 浏览器环境检测到，可以在控制台运行 testDelete() 来重新测试删除功能');
+      }
     }, 2000); // 等待2秒让应用完全加载
   } catch (error) {
     console.error('应用初始化失败:', error)

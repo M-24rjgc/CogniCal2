@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { Calendar, CheckSquare, BarChart3, Settings, Brain, List, Database, HelpCircle, Menu, X } from 'lucide-react';
+import { Calendar, CheckSquare, BarChart3, Settings, Brain, List, Database, HelpCircle, Menu, X, Search, Tag, TrendingUp } from 'lucide-react';
 import { cn } from './lib/utils';
 import { useTaskStore } from './store/useTaskStore';
 import { UserGuide, QuickStartTip } from './components/UserGuide';
@@ -13,6 +13,23 @@ const Dashboard = lazy(() => import('./components/Dashboard'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const TaskDetail = lazy(() => import('./components/TaskDetail'));
 const TaskList = lazy(() => import('./components/TaskList'));
+// const SearchPage = lazy(() => import('./pages/SearchPage'));
+// const TagCategoryPage = lazy(() => import('./pages/TagCategoryPage'));
+// 临时的简化组件
+const SearchPage = ({ onTaskSelect, onTaskEdit }: any) => (
+  <div className="p-6">
+    <h1 className="text-2xl font-bold text-gray-900">任务搜索</h1>
+    <p className="text-gray-600">搜索功能正在开发中...</p>
+  </div>
+);
+const TagCategoryPage = ({ onTagSelect, onCategorySelect, onTasksFilter }: any) => (
+  <div className="p-6">
+    <h1 className="text-2xl font-bold text-gray-900">标签与分类</h1>
+    <p className="text-gray-600">标签管理功能正在开发中...</p>
+  </div>
+);
+const StatisticsPage = lazy(() => import('./pages/StatisticsPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const SettingsPage = lazy(() => import('./components/Settings'));
 const Analytics = lazy(() => import('./components/Analytics'));
 const DatabaseTest = lazy(() => import('./components/DatabaseTest'));
@@ -22,7 +39,7 @@ const AIAssistant = lazy(() => import('./components/AIAssistant'));
 // 导入优化的加载组件
 import LoadingSpinner from './components/LoadingSpinner';
 
-type Page = 'dashboard' | 'calendar' | 'tasks' | 'task-list' | 'settings' | 'analytics' | 'ai-assistant' | 'db-test' | 'test-runner';
+type Page = 'dashboard' | 'calendar' | 'tasks' | 'task-list' | 'search' | 'tags' | 'statistics' | 'data-analytics' | 'settings' | 'analytics' | 'ai-assistant' | 'db-test' | 'test-runner';
 
 function App() {
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
@@ -70,6 +87,10 @@ function App() {
     { id: 'dashboard', name: '仪表板', icon: Brain, guide: 'dashboard' },
     { id: 'calendar', name: '日程视图', icon: Calendar, guide: 'calendar' },
     { id: 'task-list', name: '任务列表', icon: List },
+    { id: 'search', name: '搜索任务', icon: Search, guide: 'search' },
+    { id: 'tags', name: '标签分类', icon: Tag, guide: 'tags' },
+    { id: 'statistics', name: '数据统计', icon: BarChart3, guide: 'statistics' },
+    { id: 'data-analytics', name: '数据分析', icon: TrendingUp, guide: 'data-analytics' },
     { id: 'tasks', name: '任务详情', icon: CheckSquare },
     { id: 'ai-assistant', name: 'AI助手', icon: Brain, guide: 'ai-assistant' },
     { id: 'analytics', name: '统计分析', icon: BarChart3, guide: 'analytics' },
@@ -98,10 +119,38 @@ function App() {
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
           }}
-          onTaskEdit={(taskId) => {
+          onTaskEdit={(taskId: number) => {
             console.log('TaskList onTaskEdit 被调用，任务ID:', taskId);
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
+          }}
+        />;
+      case 'search':
+        return <SearchPage
+          onTaskSelect={(taskId: number) => {
+            setSelectedTaskId(taskId);
+            setCurrentPage('tasks');
+          }}
+          onTaskEdit={(taskId: number) => {
+            console.log('SearchPage onTaskEdit 被调用，任务ID:', taskId);
+            setSelectedTaskId(taskId);
+            setCurrentPage('tasks');
+          }}
+        />;
+      case 'tags':
+        return <TagCategoryPage
+          onTagSelect={(tag: any) => {
+            console.log('标签被选中:', tag.name);
+            // 可以在这里处理标签选中后的操作
+          }}
+          onCategorySelect={(category: any) => {
+            console.log('分类被选中:', category.name);
+            // 可以在这里处理分类选中后的操作
+          }}
+          onTasksFilter={(filterType: string, filterId: string) => {
+            console.log(`根据${filterType === 'tag' ? '标签' : '分类'}过滤任务:`, filterId);
+            // 可以在这里处理过滤操作，跳转到搜索页面并应用过滤条件
+            setCurrentPage('search');
           }}
         />;
       case 'tasks':
@@ -109,6 +158,10 @@ function App() {
           taskId={selectedTaskId} 
           onBack={() => setCurrentPage('task-list')}
         />;
+      case 'statistics':
+        return <StatisticsPage />;
+      case 'data-analytics':
+        return <AnalyticsPage />;
       case 'analytics':
         return <Analytics />;
       case 'ai-assistant':

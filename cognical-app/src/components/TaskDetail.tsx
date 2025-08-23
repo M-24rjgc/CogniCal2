@@ -27,6 +27,108 @@ interface TaskDetailProps {
 export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
   const { tasks, updateTask, deleteTask } = useTaskStore();
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+
+  // 验证规则
+  const validateField = (fieldName: string, value: any): string => {
+    switch (fieldName) {
+      case 'title':
+        if (!value || typeof value !== 'string' || value.trim().length === 0) {
+          return '任务标题不能为空';
+        }
+        if (value.trim().length > 100) {
+          return '任务标题不能超过100个字符';
+        }
+        return '';
+      
+      case 'description':
+        if (value && typeof value === 'string' && value.length > 1000) {
+          return '任务描述不能超过1000个字符';
+        }
+        return '';
+      
+      case 'estimatedTime':
+        const time = Number(value);
+        if (isNaN(time) || time <= 0) {
+          return '预计时长必须大于0';
+        }
+        if (time > 999) {
+          return '预计时长不能超过999小时';
+        }
+        return '';
+      
+      case 'dueDate':
+        if (value && typeof value === 'string') {
+          const date = new Date(value);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          
+          if (isNaN(date.getTime())) {
+            return '请输入有效的日期';
+          }
+          
+          if (date < today) {
+            return '截止日期不能早于今天';
+          }
+        }
+        return '';
+      
+      case 'tags':
+        if (value && typeof value === 'string') {
+          const tags = value.split(',').map(tag => tag.trim()).filter(tag => tag);
+          if (tags.length > 10) {
+            return '标签数量不能超过10个';
+          }
+          
+          for (const tag of tags) {
+            if (tag.length > 20) {
+              return '单个标签长度不能超过20个字符';
+            }
+          }
+        }
+        return '';
+      
+      case 'notes':
+        if (value && typeof value === 'string' && value.length > 2000) {
+          return '备注信息不能超过2000个字符';
+        }
+        return '';
+      
+      default:
+        return '';
+    }
+  };
+
+  // 验证整个表单
+  const validateForm = (): boolean => {
+    const errors: Record<string, string> = {};
+    
+    Object.keys(editForm).forEach(field => {
+      const error = validateField(field, editForm[field as keyof typeof editForm]);
+      if (error) {
+        errors[field] = error;
+      }
+    });
+    
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  // 实时验证单个字段
+  const validateAndUpdateField = (fieldName: string, value: any) => {
+    const error = validateField(fieldName, value);
+    
+    setValidationErrors(prev => ({
+      ...prev,
+      [fieldName]: error
+    }));
+    
+    setEditForm(prev => ({
+      ...prev,
+      [fieldName]: value
+    }));
+  };
   const [editForm, setEditForm] = useState({
     title: '',
     description: '',
@@ -57,20 +159,35 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
     }
   }, [task]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!task) return;
     
-    const updatedTask = {
-      ...task,
-      ...editForm,
-      priority: editForm.priority as 'low' | 'medium' | 'high',
-      status: editForm.status as 'pending' | 'in-progress' | 'completed' | 'cancelled',
-      tags: editForm.tags.split(',').map(tag => tag.trim()).filter(tag => tag),
-      updatedAt: new Date().toISOString()
-    };
+    setIsSaving(true);
     
-    updateTask(task.id, updatedTask);
-    setIsEditing(false);
+    try {
+      // 验证表单
+      if (!validateForm()) {
+        setIsSaving(false);
+        return;
+      }
+      
+      const updatedTask = {
+        ...task,
+        ...editForm,
+        priority: editForm.priority as 'low' | 'medium' | 'high',
+        status: editForm.status as 'pending' | 'in-progress' | 'completed' | 'cancelled',
+        tags: editForm.tags.split(',').map(tag => tag.trim()).filter(tag => tag),
+        updatedAt: new Date().toISOString()
+      };
+      
+      await updateTask(task.id, updatedTask);
+      setIsEditing(false);
+      setValidationErrors({});
+    } catch (error) {
+      console.error('保存任务失败:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -88,8 +205,8 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
       
       if (confirmed) {
         console.log('开始执行删除操作...');
-        deleteTask(task.id);
-        console.log('删除函数已调用，准备返回上一页');
+        await deleteTask(task.id);
+        console.log('删除操作已完成，准备返回上一页');
         onBack?.();
         console.log('返回函数已调用');
       } else {
@@ -173,9 +290,22 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
               <Button variant="outline" onClick={() => setIsEditing(false)}>
                 取消
               </Button>
-              <Button onClick={handleSave}>
-                <Save className="h-4 w-4 mr-1" />
-                保存
+              <Button 
+                onClick={handleSave} 
+                disabled={isSaving || Object.keys(validationErrors).some(key => validationErrors[key])}
+                className="relative"
+              >
+                {isSaving ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-1"></div>
+                    保存中...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 mr-1" />
+                    保存
+                  </>
+                )}
               </Button>
             </>
           )}
@@ -196,21 +326,36 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
               {isEditing ? (
                 <>
                   <div>
-                    <label className="block text-sm font-medium mb-1">任务标题</label>
+                    <label className="block text-sm font-medium mb-1">任务标题 <span className="text-red-500">*</span></label>
                     <Input
                       value={editForm.title}
-                      onChange={(e) => setEditForm({...editForm, title: e.target.value})}
+                      onChange={(e) => validateAndUpdateField('title', e.target.value)}
                       placeholder="输入任务标题"
+                      className={validationErrors.title ? 'border-red-500 focus:border-red-500' : ''}
                     />
+                    {validationErrors.title && (
+                      <p className="text-red-500 text-xs mt-1 flex items-center">
+                        <AlertCircle className="w-3 h-3 mr-1" />
+                        {validationErrors.title}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1">任务描述</label>
                     <Textarea
                       value={editForm.description}
-                      onChange={(e) => setEditForm({...editForm, description: e.target.value})}
+                      onChange={(e) => validateAndUpdateField('description', e.target.value)}
                       placeholder="输入任务描述"
                       rows={4}
+                      className={validationErrors.description ? 'border-red-500 focus:border-red-500' : ''}
                     />
+                    {validationErrors.description && (
+                      <p className="text-red-500 text-xs mt-1 flex items-center">
+                        <AlertCircle className="w-3 h-3 mr-1" />
+                        {validationErrors.description}
+                      </p>
+                    )}
+                    <p className="text-xs text-gray-500 mt-1">{editForm.description.length}/1000 字符</p>
                   </div>
                 </>
               ) : (
@@ -231,12 +376,22 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
             </CardHeader>
             <CardContent>
               {isEditing ? (
-                <Textarea
-                  value={editForm.notes}
-                  onChange={(e) => setEditForm({...editForm, notes: e.target.value})}
-                  placeholder="添加备注信息..."
-                  rows={6}
-                />
+                <div>
+                  <Textarea
+                    value={editForm.notes}
+                    onChange={(e) => validateAndUpdateField('notes', e.target.value)}
+                    placeholder="添加备注信息..."
+                    rows={6}
+                    className={validationErrors.notes ? 'border-red-500 focus:border-red-500' : ''}
+                  />
+                  {validationErrors.notes && (
+                    <p className="text-red-500 text-xs mt-1 flex items-center">
+                      <AlertCircle className="w-3 h-3 mr-1" />
+                      {validationErrors.notes}
+                    </p>
+                  )}
+                  <p className="text-xs text-gray-500 mt-1">{editForm.notes.length}/2000 字符</p>
+                </div>
               ) : (
                 <div className="min-h-[100px]">
                   {task.notes ? (
@@ -316,14 +471,21 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
                   预计时长
                 </span>
                 {isEditing ? (
-                  <Input
-                    type="number"
-                    value={editForm.estimatedTime}
-                    onChange={(e) => setEditForm({...editForm, estimatedTime: Number(e.target.value)})}
-                    className="w-20"
-                    min="0.5"
-                    step="0.5"
-                  />
+                  <div>
+                    <Input
+                      type="number"
+                      value={editForm.estimatedTime}
+                      onChange={(e) => validateAndUpdateField('estimatedTime', Number(e.target.value))}
+                      className={`w-20 ${validationErrors.estimatedTime ? 'border-red-500 focus:border-red-500' : ''}`}
+                      min="0.5"
+                      step="0.5"
+                    />
+                    {validationErrors.estimatedTime && (
+                      <p className="text-red-500 text-xs mt-1 absolute z-10 bg-white p-1 rounded border shadow-sm">
+                        {validationErrors.estimatedTime}
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <span className="text-sm text-gray-600">{task.estimatedTime}小时</span>
                 )}
@@ -336,12 +498,19 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
                   截止日期
                 </span>
                 {isEditing ? (
-                  <Input
-                    type="date"
-                    value={editForm.dueDate}
-                    onChange={(e) => setEditForm({...editForm, dueDate: e.target.value})}
-                    className="w-32"
-                  />
+                  <div>
+                    <Input
+                      type="date"
+                      value={editForm.dueDate}
+                      onChange={(e) => validateAndUpdateField('dueDate', e.target.value)}
+                      className={`w-32 ${validationErrors.dueDate ? 'border-red-500 focus:border-red-500' : ''}`}
+                    />
+                    {validationErrors.dueDate && (
+                      <p className="text-red-500 text-xs mt-1 absolute z-10 bg-white p-1 rounded border shadow-sm">
+                        {validationErrors.dueDate}
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <span className="text-sm text-gray-600">
                     {task.dueDate ? new Date(task.dueDate).toLocaleDateString('zh-CN') : '未设置'}
@@ -361,11 +530,23 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
             </CardHeader>
             <CardContent>
               {isEditing ? (
-                <Input
-                  value={editForm.tags}
-                  onChange={(e) => setEditForm({...editForm, tags: e.target.value})}
-                  placeholder="输入标签，用逗号分隔"
-                />
+                <div>
+                  <Input
+                    value={editForm.tags}
+                    onChange={(e) => validateAndUpdateField('tags', e.target.value)}
+                    placeholder="输入标签，用逗号分隔"
+                    className={validationErrors.tags ? 'border-red-500 focus:border-red-500' : ''}
+                  />
+                  {validationErrors.tags && (
+                    <p className="text-red-500 text-xs mt-1 flex items-center">
+                      <AlertCircle className="w-3 h-3 mr-1" />
+                      {validationErrors.tags}
+                    </p>
+                  )}
+                  <p className="text-xs text-gray-500 mt-1">
+                    当前标签: {editForm.tags.split(',').map(tag => tag.trim()).filter(tag => tag).length}/10
+                  </p>
+                </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {task.tags && task.tags.length > 0 ? (

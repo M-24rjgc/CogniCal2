@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, memo } from 'react';
+import React, { useState, useMemo, useCallback, memo, useEffect, useRef } from 'react';
 import { 
   Search, 
   Filter, 
@@ -40,9 +40,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  SortableItem,
-} from './ui/sortable-item';
+import { SortableItem } from './ui/sortable-item';
 
 interface TaskListProps {
   onTaskSelect: (taskId: number) => void;
@@ -52,15 +50,53 @@ interface TaskListProps {
 type SortOption = 'dueDate' | 'priority' | 'createdAt' | 'title';
 type FilterOption = 'all' | 'pending' | 'in-progress' | 'completed' | 'high-priority';
 
-export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
+// 性能配置
+const PERFORMANCE_CONFIG = {
+  ITEMS_PER_PAGE: 50, // 每页显示任务数
+  DEBOUNCE_DELAY: 300, // 搜索防抖延迟
+  VIRTUAL_THRESHOLD: 100, // 开启虚拟化的任务数阈值
+};
+
+// 缓存的任务项组件(使用内部的SortableItem)
+
+export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
   const { tasks, updateTask, deleteTask, reorderTasks } = useTaskStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('dueDate');
   const [filterBy, setFilterBy] = useState<FilterOption>('all');
   const [selectedTasks, setSelectedTasks] = useState<Set<number>>(new Set());
   const [showBatchActions, setShowBatchActions] = useState(false);
   const [activeId, setActiveId] = useState<string | number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [isVirtualized, setIsVirtualized] = useState(false);
+  
+  // 性能监控
+  const renderTimeRef = useRef<number>(0);
+  const lastTaskCountRef = useRef<number>(0);
+
+  // 搜索防抖
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+      setCurrentPage(1); // 搜索时重置到第一页
+    }, PERFORMANCE_CONFIG.DEBOUNCE_DELAY);
+    
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+  
+  // 动态开启虚拟化
+  useEffect(() => {
+    const shouldVirtualize = tasks.length > PERFORMANCE_CONFIG.VIRTUAL_THRESHOLD;
+    if (shouldVirtualize !== isVirtualized) {
+      setIsVirtualized(shouldVirtualize);
+      if (shouldVirtualize) {
+        console.log(`任务数量超过 ${PERFORMANCE_CONFIG.VIRTUAL_THRESHOLD}，开启虚拟化渲染`);
+      }
+    }
+    lastTaskCountRef.current = tasks.length;
+  }, [tasks.length, isVirtualized]);
 
   // 拖拽传感器配置
   const sensors = useSensors(
@@ -74,13 +110,13 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
     })
   );
 
-  // 过滤和排序任务
+  // 过滤和排序任务(使用防抖搜索)
   const filteredAndSortedTasks = useMemo(() => {
     let filtered = tasks;
 
-    // 搜索过滤
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+    // 搜索过滤(使用防抖的搜索词)
+    if (debouncedSearchQuery.trim()) {
+      const query = debouncedSearchQuery.toLowerCase();
       filtered = filtered.filter(task => 
         task.title.toLowerCase().includes(query) ||
         task.description?.toLowerCase().includes(query) ||
@@ -134,7 +170,28 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
     });
 
     return filtered;
-  }, [tasks, searchQuery, sortBy, filterBy]);
+  }, [tasks, debouncedSearchQuery, sortBy, filterBy]);
+
+  // 分页显示的任务
+  const paginatedTasks = useMemo(() => {
+    if (!isVirtualized) {
+      return filteredAndSortedTasks;
+    }
+    
+    const startIndex = (currentPage - 1) * PERFORMANCE_CONFIG.ITEMS_PER_PAGE;
+    const endIndex = startIndex + PERFORMANCE_CONFIG.ITEMS_PER_PAGE;
+    return filteredAndSortedTasks.slice(startIndex, endIndex);
+  }, [filteredAndSortedTasks, currentPage, isVirtualized]);
+  
+  // 分页信息
+  const paginationInfo = useMemo(() => {
+    const totalTasks = filteredAndSortedTasks.length;
+    const totalPages = Math.ceil(totalTasks / PERFORMANCE_CONFIG.ITEMS_PER_PAGE);
+    const startIndex = (currentPage - 1) * PERFORMANCE_CONFIG.ITEMS_PER_PAGE + 1;
+    const endIndex = Math.min(currentPage * PERFORMANCE_CONFIG.ITEMS_PER_PAGE, totalTasks);
+    
+    return { totalTasks, totalPages, startIndex, endIndex };
+  }, [filteredAndSortedTasks.length, currentPage]);
 
   // 处理任务选择
   const handleTaskSelect = useCallback((taskId: number, checked: boolean) => {
@@ -148,49 +205,96 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
     setShowBatchActions(newSelected.size > 0);
   }, [selectedTasks]);
 
-  // 全选/取消全选
+  // 优化的全选/取消全选
   const handleSelectAll = useCallback((checked: boolean) => {
+    const tasksToSelect = isVirtualized ? paginatedTasks : filteredAndSortedTasks;
+    
     if (checked) {
-      setSelectedTasks(new Set(filteredAndSortedTasks.map(task => task.id)));
+      const newSelected = new Set(selectedTasks);
+      tasksToSelect.forEach(task => newSelected.add(task.id));
+      setSelectedTasks(newSelected);
       setShowBatchActions(true);
     } else {
-      setSelectedTasks(new Set());
-      setShowBatchActions(false);
+      const newSelected = new Set(selectedTasks);
+      tasksToSelect.forEach(task => newSelected.delete(task.id));
+      setSelectedTasks(newSelected);
+      setShowBatchActions(newSelected.size > 0);
     }
-  }, [filteredAndSortedTasks]);
+  }, [selectedTasks, isVirtualized, paginatedTasks, filteredAndSortedTasks]);
 
-  // 批量操作
+  // 优化的批量操作(异步处理)
   const handleBatchAction = useCallback(async (action: 'complete' | 'delete' | 'start' | 'pause') => {
+    console.log('🔄 handleBatchAction 被调用！action:', action);
+    console.log('🔄 selectedTasks:', selectedTasks);
+    
     const selectedTaskIds = Array.from(selectedTasks);
+    console.log('🔄 selectedTaskIds:', selectedTaskIds);
     
-    switch (action) {
-      case 'complete':
-        selectedTaskIds.forEach(id => {
-          updateTask(id, { status: 'completed' });
-        });
-        break;
-      case 'delete':
-        const confirmed = await showConfirmDialog(`确定要删除选中的 ${selectedTaskIds.length} 个任务吗？此操作无法撤销。`, '批量删除任务');
-        if (confirmed) {
-          selectedTaskIds.forEach(id => {
-            deleteTask(id);
-          });
-        }
-        break;
-      case 'start':
-        selectedTaskIds.forEach(id => {
-          updateTask(id, { status: 'in-progress' });
-        });
-        break;
-      case 'pause':
-        selectedTaskIds.forEach(id => {
-          updateTask(id, { status: 'pending' });
-        });
-        break;
+    if (selectedTaskIds.length === 0) {
+      console.warn('没有选中的任务，无法执行批量操作');
+      return;
     }
+
+    console.log(`🔄 开始批量操作: ${action}, 选中任务数: ${selectedTaskIds.length}`, selectedTaskIds);
     
-    setSelectedTasks(new Set());
-    setShowBatchActions(false);
+    try {
+      let operationSuccessful = false;
+      
+      switch (action) {
+        case 'complete':
+          console.log('📝 批量完成任务...');
+          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'completed' })));
+          operationSuccessful = true;
+          break;
+          
+        case 'delete':
+          console.log('🗑️ 准备批量删除任务...');
+          const confirmed = await showConfirmDialog(
+            `确定要删除选中的 ${selectedTaskIds.length} 个任务吗？此操作无法撤销。`, 
+            '批量删除任务'
+          );
+          console.log('确认删除结果:', confirmed);
+          
+          if (confirmed) {
+            console.log('✅ 用户确认删除，开始执行批量删除...');
+            // 逐个删除任务以便更好地追踪进度
+            for (const taskId of selectedTaskIds) {
+              console.log(`删除任务 ${taskId}...`);
+              await deleteTask(taskId);
+              console.log(`任务 ${taskId} 删除成功`);
+            }
+            console.log('🎉 批量删除完成！');
+            operationSuccessful = true;
+          } else {
+            console.log('❌ 用户取消删除操作');
+            return; // 用户取消，直接返回，不清空选中状态
+          }
+          break;
+          
+        case 'start':
+          console.log('▶️ 批量开始任务...');
+          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'in-progress' })));
+          operationSuccessful = true;
+          break;
+          
+        case 'pause':
+          console.log('⏸️ 批量暂停任务...');
+          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'pending' })));
+          operationSuccessful = true;
+          break;
+      }
+      
+      // 只有操作成功才清空选中状态
+      if (operationSuccessful) {
+        console.log('✅ 批量操作成功，清空选中状态');
+        setSelectedTasks(new Set());
+        setShowBatchActions(false);
+      }
+      
+    } catch (error) {
+      console.error('❌ 批量操作失败:', error);
+      // 操作失败时不清空选中状态，让用户可以重试
+    }
   }, [selectedTasks, updateTask, deleteTask]);
 
   // 快速状态切换
@@ -337,7 +441,10 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
                     <CheckCircle2 className="w-4 h-4 mr-1" />
                     完成
                   </Button>
-                  <Button size="sm" variant="destructive" onClick={() => handleBatchAction('delete')}>
+                  <Button size="sm" variant="destructive" onClick={() => {
+                    console.log('🗑️ 批量删除按钮被点击，选中任务数:', selectedTasks.size);
+                    handleBatchAction('delete');
+                  }}>
                     <Trash2 className="w-4 h-4 mr-1" />
                     删除
                   </Button>
@@ -359,47 +466,90 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center space-x-2">
                 <CheckSquare className="w-5 h-5" />
-                <span>任务列表 ({filteredAndSortedTasks.length})</span>
+                <span>任务列表 ({paginationInfo.totalTasks})</span>
+                {isVirtualized && (
+                  <span className="text-sm text-blue-600">
+                    ({paginationInfo.startIndex}-{paginationInfo.endIndex})
+                  </span>
+                )}
               </CardTitle>
               <div className="flex items-center space-x-2">
                 <input
                   type="checkbox"
-                  checked={selectedTasks.size === filteredAndSortedTasks.length && filteredAndSortedTasks.length > 0}
+                  checked={(() => {
+                    const currentTasks = isVirtualized ? paginatedTasks : filteredAndSortedTasks;
+                    const selectedInCurrent = currentTasks.filter(task => selectedTasks.has(task.id)).length;
+                    return selectedInCurrent === currentTasks.length && currentTasks.length > 0;
+                  })()}
                   onChange={(e) => handleSelectAll(e.target.checked)}
                   className="rounded"
                 />
-                <span className="text-sm text-gray-600">全选</span>
+                <span className="text-sm text-gray-600">
+                  {isVirtualized ? '全选当页' : '全选'}
+                </span>
               </div>
             </div>
           </CardHeader>
           <CardContent>
-            {filteredAndSortedTasks.length === 0 ? (
+            {paginationInfo.totalTasks === 0 ? (
               <div className="text-center py-12">
                 <CheckSquare className="w-16 h-16 text-gray-400 mx-auto mb-4" />
                 <p className="text-gray-500">
-                  {searchQuery || filterBy !== 'all' ? '没有找到匹配的任务' : '还没有任务，开始创建您的第一个任务吧！'}
+                  {debouncedSearchQuery || filterBy !== 'all' ? '没有找到匹配的任务' : '还没有任务，开始创建您的第一个任务吧！'}
                 </p>
               </div>
             ) : (
-              <SortableContext 
-                items={filteredAndSortedTasks.map(task => task.id)} 
-                strategy={verticalListSortingStrategy}
-              >
-                <div className="space-y-3">
-                  {filteredAndSortedTasks.map((task) => (
-                    <SortableItem
-                      key={task.id}
-                      task={task}
-                      isSelected={selectedTasks.has(task.id)}
-                      onSelect={handleTaskSelect}
-                      onStatusChange={handleQuickStatusChange}
-                      onEdit={onTaskEdit}
-                      onDelete={deleteTask}
-                      onTaskClick={onTaskSelect}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
+              <>
+                <SortableContext 
+                  items={paginatedTasks.map(task => task.id)} 
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-3">
+                    {paginatedTasks.map((task) => (
+                      <SortableItem
+                        key={task.id}
+                        task={task}
+                        isSelected={selectedTasks.has(task.id)}
+                        onSelect={handleTaskSelect}
+                        onStatusChange={handleQuickStatusChange}
+                        onEdit={onTaskEdit}
+                        onDelete={deleteTask}
+                        onTaskClick={onTaskSelect}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+                
+                {/* 分页控件 */}
+                {isVirtualized && paginationInfo.totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-6 pt-4 border-t">
+                    <div className="text-sm text-gray-600">
+                      显示 {paginationInfo.startIndex}-{paginationInfo.endIndex} 条，共 {paginationInfo.totalTasks} 条
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                        disabled={currentPage === 1}
+                      >
+                        上一页
+                      </Button>
+                      <span className="text-sm">
+                        {currentPage} / {paginationInfo.totalPages}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(prev => Math.min(paginationInfo.totalPages, prev + 1))}
+                        disabled={currentPage === paginationInfo.totalPages}
+                      >
+                        下一页
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -424,4 +574,4 @@ export default function TaskList({ onTaskSelect, onTaskEdit }: TaskListProps) {
       </DragOverlay>
     </DndContext>
   );
-}
+});
