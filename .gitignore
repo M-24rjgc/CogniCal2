@@ -75,3 +75,6 @@ coverage/
 # Qoder IDE相关
 .qoder/
 .codebuddy/
+
+# Kiro IDE相关
+.kiro/
