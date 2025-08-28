@@ -25,35 +25,40 @@ CogniCal 是一个功能完整的智能日程管理助手，采用 Tauri 2 + Rea
 - **智能提醒**: 基于任务重要性和个人习惯的智能通知
 
 ### 🎨 现代化用户体验
-- **响应式设计**: 完美适配桌面、平板、移动端
-- **快捷键支持**: 全面的键盘快捷键操作
+- **响应式设计**: 完美适配桌面、平板、移动端，基于 `useResponsive.ts` Hook
+- **快捷键支持**: 全面的键盘快捷键操作，通过 `useKeyboardShortcuts.ts` 实现
 - **用户引导**: 新用户友好的交互式引导系统
-- **主题系统**: 支持浅色/深色主题切换
+- **主题系统**: 支持浅色/深色主题切换，集成外观设置面板
+- **智能搜索**: 高级任务搜索功能，支持多维度过滤
+- **标签管理**: 完整的标签和分类管理系统
+- **增强通知**: 自定义通知系统，支持多种通知类型
 
 ## 🏗️ 技术架构
 
 ### 前端技术栈
 ```
-React 19          # 最新的 React 框架，支持并发特性
+React 19.1        # 最新的 React 框架，支持并发特性
 TypeScript 5.8    # 类型安全的 JavaScript 超集
-Vite 7           # 极速的前端构建工具
-Tailwind CSS 3   # 实用优先的 CSS 框架
+Vite 7.1          # 极速的前端构建工具
+Tailwind CSS 3.4  # 实用优先的 CSS 框架
 shadcn/ui        # 现代化的 React 组件库
 Radix UI         # 无障碍的底层 UI 原语
 ```
 
 ### 桌面应用技术栈
 ```
-Tauri 2          # 轻量级的桌面应用框架
-Rust             # 高性能的系统编程语言
+Tauri 2.7         # 轻量级的桌面应用框架
+Rust 1.88         # 高性能的系统编程语言
 SQLite           # 嵌入式关系数据库
 ```
 
 ### 状态管理与工具
 ```
-Zustand          # 轻量级状态管理库
+Zustand 5.0      # 轻量级状态管理库
 Lucide React     # 美观的图标库
-DnD Kit          # 拖拽功能实现
+DnD Kit 6.3      # 拖拽功能实现
+OpenAI 5.16      # AI 功能集成
+Chart.js         # 数据可视化图表
 ```
 
 ## 📁 项目结构
@@ -70,6 +75,11 @@ cognical-app/
 │   │   ├── Analytics.tsx       # 数据分析组件
 │   │   ├── Settings.tsx        # 设置页面
 │   │   ├── UserGuide.tsx       # 用户引导组件
+│   │   ├── TaskCharts.tsx      # 任务图表组件
+│   │   ├── ProductivityAnalysis.tsx # 生产力分析
+│   │   ├── TagManager.tsx      # 标签管理器
+│   │   ├── ErrorBoundary.tsx   # 错误边界组件
+│   │   ├── TestRunner.tsx      # 测试运行器
 │   │   └── ...                 # 其他功能组件
 │   ├── lib/                    # 核心业务逻辑
 │   │   ├── ai/                 # AI 功能模块
@@ -94,8 +104,18 @@ cognical-app/
 │   │   ├── useKeyboardShortcuts.ts  # 快捷键支持
 │   │   ├── useResponsive.ts         # 响应式设计
 │   │   ├── useNotifications.ts      # 通知管理
+│   │   ├── useConfig.ts            # 配置管理
+│   │   ├── useTaskStats.ts         # 任务统计
+│   │   ├── useSmartTaskFilter.ts   # 智能任务过滤
 │   │   └── ...                      # 其他 Hooks
 │   ├── pages/                  # 页面组件
+│   │   ├── AnalyticsPage.tsx   # 分析页面
+│   │   ├── SearchPage.tsx      # 搜索页面
+│   │   ├── StatisticsPage.tsx  # 统计页面
+│   │   └── TagCategoryPage.tsx # 标签分类页面
+│   ├── debug/                  # 调试工具
+│   │   ├── TaskChartDebug.ts   # 图表调试
+│   │   └── TaskChartTest.ts    # 图表测试
 │   └── assets/                 # 静态资源
 ├── src-tauri/                  # Tauri 后端
 │   ├── src/                    # Rust 源代码
@@ -110,8 +130,8 @@ cognical-app/
 
 ### 环境要求
 
-- **Node.js**: >= 18.0.0
-- **Rust**: >= 1.70.0
+- **Node.js**: >= 18.0.0 (推荐 20.0.0+，当前测试版本: 23.10.0)
+- **Rust**: >= 1.70.0 (当前测试版本: 1.88.0)
 - **操作系统**: Windows 10+, macOS 10.15+, Linux (Ubuntu 18.04+)
 
 ### 安装与运行
@@ -119,7 +139,7 @@ cognical-app/
 ```bash
 # 1. 克隆项目
 git clone <repository-url>
-cd cognical-app
+cd CogniCal2/cognical-app
 
 # 2. 安装前端依赖
 npm install
@@ -139,6 +159,10 @@ npm run dev
 
 # 启动 Tauri 开发模式 (包含热重载)
 npm run tauri dev
+
+# Windows PowerShell 用户注意：
+# 如果遇到执行策略问题，请先运行：
+# Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
 
 ## 🎮 使用指南
@@ -211,6 +235,8 @@ npm run tauri dev
 
 ## 🧪 测试与调试
 
+### 🧪 测试与调试
+
 ### 自动化测试
 
 项目包含完整的测试套件：
@@ -225,9 +251,13 @@ testDelete()  # 测试删除功能
 
 ### 调试工具
 
-- **开发者面板**: 内置的调试和测试工具
+- **内置测试运行器**: `TestRunner.tsx` 组件提供可视化测试界面
+- **图表调试工具**: 专门的 `TaskChartDebug.ts` 和 `TaskChartTest.ts` 调试模块
+- **数据库测试**: `DatabaseTest.tsx` 组件用于数据库功能测试
+- **通知测试**: `NotificationTest.tsx` 组件用于通知系统测试
+- **设置测试**: `SettingsTest.tsx` 组件用于设置功能测试
+- **错误边界**: `ErrorBoundary.tsx` 优雅的错误处理和恢复机制
 - **性能监控**: 实时性能指标监控
-- **错误边界**: 优雅的错误处理和恢复机制
 - **日志系统**: 详细的操作日志和错误追踪
 
 ## 🔒 安全与隐私
@@ -249,6 +279,7 @@ testDelete()  # 测试删除功能
 ### 构建输出
 
 ```bash
+# 在 cognical-app 目录下运行
 npm run tauri build
 ```
 
@@ -257,6 +288,8 @@ npm run tauri build
 - **Windows**: `CogniCal_0.1.1_x64_en-US.msi` (MSI 安装包)
 - **macOS**: `CogniCal.app` (应用程序包)
 - **Linux**: `cognical-app` (AppImage/deb/rpm)
+
+构建文件位置：`src-tauri/target/release/bundle/`
 
 ### 性能优化
 
