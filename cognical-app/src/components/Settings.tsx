@@ -8,7 +8,8 @@ import {
   Palette, 
   Shield,
   Info,
-  TestTube
+  TestTube,
+  Brain
 } from 'lucide-react';
 import NotificationSettings from './NotificationSettings';
 import NotificationTest from './NotificationTest';
@@ -17,9 +18,10 @@ import AppearanceSettings from './AppearanceSettings';
 import PrivacySettings from './PrivacySettings';
 import AboutSettings from './AboutSettings';
 import SettingsTest from './SettingsTest';
+import AISettings from './AISettings';
 
 export default function Settings() {
-  const [activeTab, setActiveTab] = useState('notifications');
+  const [activeTab, setActiveTab] = useState('ai');
 
   return (
     <div className="space-y-6">
@@ -32,7 +34,11 @@ export default function Settings() {
         </CardHeader>
         <CardContent>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-      <TabsList className="grid w-full grid-cols-6">
+      <TabsList className="grid w-full grid-cols-7">
+              <TabsTrigger value="ai" className="flex items-center space-x-1">
+                <Brain className="h-4 w-4" />
+                <span className="hidden sm:inline">AI</span>
+              </TabsTrigger>
               <TabsTrigger value="notifications" className="flex items-center space-x-1">
                 <Bell className="h-4 w-4" />
                 <span className="hidden sm:inline">通知</span>
@@ -58,6 +64,10 @@ export default function Settings() {
                 <span className="hidden sm:inline">测试</span>
               </TabsTrigger>
             </TabsList>
+
+            <TabsContent value="ai" className="mt-6">
+              <AISettings />
+            </TabsContent>
 
             <TabsContent value="notifications" className="mt-6">
               <div className="space-y-6">

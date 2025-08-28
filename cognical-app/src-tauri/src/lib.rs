@@ -1,4 +1,6 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
+use reqwest::Client;
+use serde_json::Value as JsonValue;
 
 // 数据库迁移脚本
 fn get_migrations() -> Vec<Migration> {
@@ -121,8 +123,37 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
-            parse_natural_language
+            parse_natural_language,
+            proxy_lmstudio
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+// Tauri 命令：作为后端代理将请求转发到 LM Studio，避免 CORS/渲染器网络限制
+#[tauri::command]
+async fn proxy_lmstudio(method: String, path: String, body: Option<JsonValue>) -> Result<JsonValue, String> {
+    let client = Client::new();
+    // 从 path 构建完整 URL（前端应传入完整或相对路径）
+    let url = if path.starts_with("http") { path } else { return Err("proxy_lmstudio 需要完整 URL".into()) };
+
+    let resp = match method.to_uppercase().as_str() {
+        "GET" => client.get(&url).send().await.map_err(|e| e.to_string())?,
+        "POST" => {
+            if let Some(b) = body {
+                client.post(&url).json(&b).send().await.map_err(|e| e.to_string())?
+            } else {
+                client.post(&url).send().await.map_err(|e| e.to_string())?
+            }
+        }
+        _ => return Err("Unsupported method".into())
+    };
+
+    let status = resp.status();
+    let txt = resp.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("LM Studio 后端代理请求失败: {} - {}", status.as_u16(), txt));
+    }
+
+    serde_json::from_str(&txt).map_err(|e| e.to_string())
 }

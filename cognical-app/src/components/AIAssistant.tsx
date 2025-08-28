@@ -1,383 +1,267 @@
-import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Progress } from './ui/progress';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Brain, TrendingUp, Clock, AlertTriangle, Lightbulb, Target } from 'lucide-react';
-import { aiAnalyzer, AIAnalysisResult, TaskOptimizationSuggestion } from '../lib/ai/AIAnalyzer';
-import { useTaskStore } from '../store/useTaskStore';
-import { Task } from '../types/Task';
+import React, { useState, useEffect, useRef } from 'react';
+import { Send, Bot, User, AlertCircle, Settings } from 'lucide-react';
+import { loadAISettings, getGlobalAIClient, isAIConfigured } from '../lib/ai/AIClient';
 
-const AIAssistant: React.FC = () => {
-  const { tasks } = useTaskStore();
-  const [analysisResult, setAnalysisResult] = useState<AIAnalysisResult | null>(null);
-  const [optimizationSuggestions, setOptimizationSuggestions] = useState<TaskOptimizationSuggestion[]>([]);
-  const [dailySummary, setDailySummary] = useState<any>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [inputText, setInputText] = useState('');
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: Date;
+}
 
+export default function AIAssistant() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [inputMessage, setInputMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isConfigured, setIsConfigured] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // 检查AI配置状态
   useEffect(() => {
-    loadDailySummary();
-    loadOptimizationSuggestions();
-  }, [tasks]);
-
-  const loadDailySummary = () => {
-    const summary = aiAnalyzer.getDailySummary(tasks);
-    setDailySummary(summary);
-  };
-
-  const loadOptimizationSuggestions = () => {
-    const suggestions = aiAnalyzer.analyzeTaskOptimization(tasks);
-    setOptimizationSuggestions(suggestions);
-  };
-
-  const handleAnalyzeInput = async () => {
-    if (!inputText.trim()) return;
+    const checkConfig = () => {
+      const settings = loadAISettings();
+      setIsConfigured(isAIConfigured(settings));
+    };
     
-    setIsAnalyzing(true);
+    checkConfig();
+    // 监听配置变化
+    const interval = setInterval(checkConfig, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // 自动滚动到底部
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // 初始欢迎消息
+  useEffect(() => {
+    if (isConfigured && messages.length === 0) {
+      setMessages([{
+        id: '1',
+        role: 'assistant',
+        content: '您好！我是CogniCal智能助手。我可以帮助您管理任务、安排日程、回答问题。请告诉我您需要什么帮助？',
+        timestamp: new Date()
+      }]);
+    }
+  }, [isConfigured, messages.length]);
+
+  const sendMessage = async () => {
+    if (!inputMessage.trim() || isLoading || !isConfigured) return;
+
+    const userMessage: ChatMessage = {
+      id: Date.now().toString(),
+      role: 'user',
+      content: inputMessage.trim(),
+      timestamp: new Date()
+    };
+
+    setMessages(prev => [...prev, userMessage]);
+    setInputMessage('');
+    setIsLoading(true);
+    setError(null);
+
     try {
-      const result = await aiAnalyzer.analyzeTaskInput(inputText, tasks);
-      setAnalysisResult(result);
-    } catch (error) {
-      console.error('AI分析失败:', error);
+      const aiClient = getGlobalAIClient();
+      if (!aiClient) {
+        throw new Error('AI客户端未初始化');
+      }
+
+      // 构建对话上下文
+      const conversationContext = messages.slice(-5).map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+      
+      const systemPrompt = `你是CogniCal智能日程助手。你可以帮助用户：
+1. 管理和安排任务
+2. 优化时间安排
+3. 提供日程建议
+4. 回答关于时间管理的问题
+请用中文回复，保持友好和专业的语调。`;
+
+      const response = await aiClient.generateResponse(
+        `${systemPrompt}\n\n用户问题：${userMessage.content}`
+      );
+
+      const assistantMessage: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: response,
+        timestamp: new Date()
+      };
+
+      setMessages(prev => [...prev, assistantMessage]);
+    } catch (err: any) {
+      console.error('AI聊天失败:', err);
+      setError(err.message || '发送消息失败');
+      
+      const errorMessage: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: '抱歉，我现在无法回复。请检查AI服务配置或稍后再试。',
+        timestamp: new Date()
+      };
+      
+      setMessages(prev => [...prev, errorMessage]);
     } finally {
-      setIsAnalyzing(false);
+      setIsLoading(false);
     }
   };
 
-  const getPriorityColor = (priority: 'low' | 'medium' | 'high') => {
-    switch (priority) {
-      case 'high': return 'bg-red-100 text-red-800';
-      case 'medium': return 'bg-yellow-100 text-yellow-800';
-      case 'low': return 'bg-green-100 text-green-800';
-      default: return 'bg-gray-100 text-gray-800';
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
     }
   };
 
-  const getLoadColor = (load: string) => {
-    switch (load) {
-      case 'overloaded': return 'text-red-600';
-      case 'heavy': return 'text-orange-600';
-      case 'moderate': return 'text-blue-600';
-      case 'light': return 'text-green-600';
-      default: return 'text-gray-600';
-    }
+  const clearChat = () => {
+    setMessages([{
+      id: '1',
+      role: 'assistant',
+      content: '您好！我是CogniCal智能助手。我可以帮助您管理任务、安排日程、回答问题。请告诉我您需要什么帮助？',
+      timestamp: new Date()
+    }]);
+    setError(null);
   };
+
+  if (!isConfigured) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full p-8 text-center">
+        <AlertCircle className="w-16 h-16 text-yellow-500 mb-4" />
+        <h2 className="text-2xl font-bold text-gray-800 mb-2">AI功能未配置</h2>
+        <p className="text-gray-600 mb-6">
+          请先在设置中配置AI服务提供商，然后返回开始聊天。
+        </p>
+        <button
+          onClick={() => window.location.hash = '#/settings'}
+          className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+        >
+          <Settings className="w-5 h-5" />
+          前往设置
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2 mb-6">
-        <Brain className="h-6 w-6 text-blue-600" />
-        <h2 className="text-2xl font-bold">AI智能助手</h2>
+    <div className="flex flex-col h-full bg-gray-50">
+      {/* 头部 */}
+      <div className="bg-white border-b border-gray-200 p-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
+              <Bot className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-gray-800">AI智能助手</h1>
+              <p className="text-sm text-gray-600">随时为您提供帮助</p>
+            </div>
+          </div>
+          <button
+            onClick={clearChat}
+            className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+          >
+            清空对话
+          </button>
+        </div>
       </div>
 
-      <Tabs defaultValue="analysis" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="analysis">智能分析</TabsTrigger>
-          <TabsTrigger value="summary">每日总结</TabsTrigger>
-          <TabsTrigger value="optimization">优化建议</TabsTrigger>
-          <TabsTrigger value="workload">工作负载</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="analysis" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Brain className="h-5 w-5" />
-                智能任务分析
-              </CardTitle>
-              <CardDescription>
-                输入任务描述，AI将为您提供智能分析和建议
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="例如：明天下午开会讨论项目进度"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  onKeyPress={(e) => e.key === 'Enter' && handleAnalyzeInput()}
-                />
-                <Button 
-                  onClick={handleAnalyzeInput} 
-                  disabled={isAnalyzing || !inputText.trim()}
-                >
-                  {isAnalyzing ? '分析中...' : '分析'}
-                </Button>
+      {/* 消息区域 */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.map((message) => (
+          <div
+            key={message.id}
+            className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            {message.role === 'assistant' && (
+              <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center flex-shrink-0">
+                <Bot className="w-5 h-5 text-white" />
               </div>
+            )}
+            
+            <div
+              className={`max-w-[70%] p-3 rounded-lg ${
+                message.role === 'user'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white text-gray-800 border border-gray-200'
+              }`}
+            >
+              <p className="whitespace-pre-wrap">{message.content}</p>
+              <p className={`text-xs mt-2 ${
+                message.role === 'user' ? 'text-blue-100' : 'text-gray-500'
+              }`}>
+                {message.timestamp.toLocaleTimeString()}
+              </p>
+            </div>
 
-              {analysisResult && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">解析结果</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-2">
-                        <div>
-                          <span className="font-medium">任务标题：</span>
-                          {analysisResult.parsedTask.title}
-                        </div>
-                        <div>
-                          <span className="font-medium">优先级：</span>
-                          <Badge className={getPriorityColor(analysisResult.parsedTask.priority as 'low' | 'medium' | 'high')}>
-                            {analysisResult.parsedTask.priority}
-                          </Badge>
-                        </div>
-                        <div>
-                          <span className="font-medium">预估时间：</span>
-                          {analysisResult.parsedTask.estimatedTime}小时
-                        </div>
-                        <div>
-                          <span className="font-medium">置信度：</span>
-                          <Progress value={analysisResult.confidenceScore} className="w-full" />
-                          <span className="text-sm text-gray-500">{analysisResult.confidenceScore}%</span>
-                        </div>
-                      </CardContent>
-                    </Card>
+            {message.role === 'user' && (
+              <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center flex-shrink-0">
+                <User className="w-5 h-5 text-white" />
+              </div>
+            )}
+          </div>
+        ))}
 
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">调度建议</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="space-y-2">
-                          {analysisResult.schedulingSuggestion.suggestions?.map((suggestion, index) => (
-                            <div key={index} className="text-sm p-2 bg-blue-50 rounded">
-                              {suggestion}
-                            </div>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm">个性化建议</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-2">
-                        {analysisResult.personalizedTips.map((tip, index) => (
-                          <div key={index} className="flex items-start gap-2">
-                            <Lightbulb className="h-4 w-4 text-yellow-500 mt-0.5" />
-                            <span className="text-sm">{tip}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
+        {isLoading && (
+          <div className="flex gap-3 justify-start">
+            <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center flex-shrink-0">
+              <Bot className="w-5 h-5 text-white" />
+            </div>
+            <div className="bg-white text-gray-800 border border-gray-200 p-3 rounded-lg">
+              <div className="flex items-center gap-2">
+                <div className="flex space-x-1">
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="summary" className="space-y-4">
-          {dailySummary && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">今日完成</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold text-green-600">
-                      {dailySummary.completedTasks}
-                    </div>
-                    <div className="text-sm text-gray-500">个任务</div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">待处理</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold text-orange-600">
-                      {dailySummary.pendingTasks}
-                    </div>
-                    <div className="text-sm text-gray-500">个任务</div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm">生产力</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold text-blue-600">
-                      {Math.round(dailySummary.productivity)}%
-                    </div>
-                    <Progress value={dailySummary.productivity} className="w-full mt-2" />
-                  </CardContent>
-                </Card>
+                <span className="text-sm text-gray-600">AI正在思考...</span>
               </div>
+            </div>
+          </div>
+        )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4" />
-                      今日洞察
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      {dailySummary.insights.map((insight: string, index: number) => (
-                        <div key={index} className="text-sm p-2 bg-gray-50 rounded">
-                          {insight}
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
+        <div ref={messagesEndRef} />
+      </div>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Target className="h-4 w-4" />
-                      明日建议
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      {dailySummary.tomorrowSuggestions.slice(0, 5).map((suggestion: string, index: number) => (
-                        <div key={index} className="text-sm p-2 bg-blue-50 rounded">
-                          {suggestion}
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </>
-          )}
-        </TabsContent>
+      {/* 错误提示 */}
+      {error && (
+        <div className="mx-4 mb-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+          <div className="flex items-center gap-2 text-red-700">
+            <AlertCircle className="w-4 h-4" />
+            <span className="text-sm">{error}</span>
+          </div>
+        </div>
+      )}
 
-        <TabsContent value="optimization" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" />
-                优化建议
-              </CardTitle>
-              <CardDescription>
-                基于您的任务分析，AI为您提供以下优化建议
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {optimizationSuggestions.length > 0 ? (
-                  optimizationSuggestions.map((suggestion, index) => (
-                    <div key={index} className="border rounded-lg p-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Badge variant={suggestion.impact === 'high' ? 'destructive' : 
-                                           suggestion.impact === 'medium' ? 'default' : 'secondary'}>
-                              {suggestion.impact === 'high' ? '高' : 
-                               suggestion.impact === 'medium' ? '中' : '低'}影响
-                            </Badge>
-                            <Badge variant="outline">
-                              {suggestion.type === 'time' ? '时间' :
-                               suggestion.type === 'priority' ? '优先级' :
-                               suggestion.type === 'breakdown' ? '分解' : '序列'}
-                            </Badge>
-                          </div>
-                          <h4 className="font-medium mb-1">{suggestion.title}</h4>
-                          <p className="text-sm text-gray-600">{suggestion.description}</p>
-                        </div>
-                        {suggestion.actionRequired && (
-                          <Button size="sm" variant="outline">
-                            处理
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-8 text-gray-500">
-                    <Lightbulb className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p>暂无优化建议，您的任务安排很合理！</p>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="workload" className="space-y-4">
-          {dailySummary?.workloadAnalysis && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Clock className="h-4 w-4" />
-                      当前工作负载
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className={`text-2xl font-bold ${getLoadColor(dailySummary.workloadAnalysis.currentLoad)}`}>
-                      {dailySummary.workloadAnalysis.currentLoad === 'light' ? '轻松' :
-                       dailySummary.workloadAnalysis.currentLoad === 'moderate' ? '适中' :
-                       dailySummary.workloadAnalysis.currentLoad === 'heavy' ? '繁重' : '超负荷'}
-                    </div>
-                    <div className="text-sm text-gray-500 mt-2">
-                      倦怠风险: {Math.round(dailySummary.workloadAnalysis.burnoutRisk)}%
-                    </div>
-                    <Progress value={dailySummary.workloadAnalysis.burnoutRisk} className="w-full mt-2" />
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">一周趋势</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-end gap-1 h-20">
-                      {dailySummary.workloadAnalysis.weeklyTrend.map((hours: number, index: number) => (
-                        <div
-                          key={index}
-                          className="bg-blue-500 rounded-t flex-1"
-                          style={{ height: `${Math.max(10, (hours / 12) * 100)}%` }}
-                          title={`${hours}小时`}
-                        />
-                      ))}
-                    </div>
-                    <div className="flex justify-between text-xs text-gray-500 mt-2">
-                      <span>7天前</span>
-                      <span>今天</span>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">负载建议</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {dailySummary.workloadAnalysis.recommendations.map((rec: string, index: number) => (
-                      <div key={index} className="text-sm p-2 bg-yellow-50 rounded flex items-start gap-2">
-                        <AlertTriangle className="h-4 w-4 text-yellow-600 mt-0.5" />
-                        {rec}
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
+      {/* 输入区域 */}
+      <div className="bg-white border-t border-gray-200 p-4">
+        <div className="flex gap-3">
+          <textarea
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            onKeyPress={handleKeyPress}
+            placeholder="输入您的问题或需求..."
+            className="flex-1 resize-none border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            rows={1}
+            style={{ minHeight: '44px', maxHeight: '120px' }}
+            disabled={isLoading}
+          />
+          <button
+            onClick={sendMessage}
+            disabled={!inputMessage.trim() || isLoading}
+            className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+          >
+            <Send className="w-5 h-5" />
+            发送
+          </button>
+        </div>
+        <p className="text-xs text-gray-500 mt-2">
+          按 Enter 发送，Shift + Enter 换行
+        </p>
+      </div>
     </div>
   );
-};
-
-export default AIAssistant;
+}
