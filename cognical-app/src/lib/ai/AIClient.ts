@@ -57,35 +57,43 @@ export class RealAIClient {
   private async lmStudioRequest(path: string, body: any) {
     const apiUrl = this.settings.config!.apiUrl.replace(/\/+$/, "");
     const url = `${apiUrl}${path.startsWith("/") ? "" : "/"}${path}`;
-      // 在 Tauri 环境中通过后端代理调用以避免 CORS/渲染器网络限制
-      if (environmentService.isTauriEnvironment()) {
-        try {
-          const res = await invoke("proxy_lmstudio", { method: "POST", path: url, body });
-          return res as any;
-        } catch (err: any) {
-          throw new Error(err?.message || "LM Studio 请求（通过 Tauri 代理）失败");
-        }
-      }
-
+    // 在 Tauri 环境中通过后端代理调用以避免 CORS/渲染器网络限制
+    if (environmentService.isTauriEnvironment()) {
       try {
-        const res = await fetch(url, {
+        const res = await invoke("proxy_lmstudio", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body),
+          path: url,
+          body,
         });
-
-        if (!res.ok) {
-          const txt = await res.text();
-          throw new Error(`LM Studio 请求失败: ${res.status} ${txt}`);
-        }
-
-        return await res.json();
+        return res as any;
       } catch (err: any) {
-        const hint = `请求到 ${url} 失败：${err?.message || err}. 在 Tauri 下请确认已启用后端代理或 tauri-plugin-http。`;
-        throw new Error(hint);
+        throw new Error(
+          err?.message || "LM Studio 请求（通过 Tauri 代理）失败"
+        );
       }
+    }
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`LM Studio 请求失败: ${res.status} ${txt}`);
+      }
+
+      return await res.json();
+    } catch (err: any) {
+      const hint = `请求到 ${url} 失败：${
+        err?.message || err
+      }. 在 Tauri 下请确认已启用后端代理或 tauri-plugin-http。`;
+      throw new Error(hint);
+    }
   }
 
   // 测试连接
@@ -94,26 +102,28 @@ export class RealAIClient {
       // 对 LM Studio 使用 GET /models 以确保服务可达
       const apiUrl = this.settings.config!.apiUrl.replace(/\/+$/, "");
       const url = `${apiUrl}/models`;
-        if (environmentService.isTauriEnvironment()) {
-          try {
-            await invoke("proxy_lmstudio", { method: "GET", path: url });
-            return;
-          } catch (err: any) {
-            throw new Error(err?.message || "LM Studio /models 请求（代理）失败");
-          }
-        }
-
+      if (environmentService.isTauriEnvironment()) {
         try {
-          const res = await fetch(url);
-          if (!res.ok) {
-            const txt = await res.text();
-            throw new Error(`LM Studio /models 请求失败: ${res.status} ${txt}`);
-          }
+          await invoke("proxy_lmstudio", { method: "GET", path: url });
           return;
         } catch (err: any) {
-          const hint = `无法访问 ${url}：${err?.message || err}. 如果在Tauri桌面应用中遇到此错误，考虑启用 tauri-plugin-http 插件或检查防火墙/LM Studio 配置。`;
-          throw new Error(hint);
+          throw new Error(err?.message || "LM Studio /models 请求（代理）失败");
         }
+      }
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(`LM Studio /models 请求失败: ${res.status} ${txt}`);
+        }
+        return;
+      } catch (err: any) {
+        const hint = `无法访问 ${url}：${
+          err?.message || err
+        }. 如果在Tauri桌面应用中遇到此错误，考虑启用 tauri-plugin-http 插件或检查防火墙/LM Studio 配置。`;
+        throw new Error(hint);
+      }
     }
 
     // OpenAI SDK 方式
