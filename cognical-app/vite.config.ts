@@ -82,6 +82,33 @@ export default defineConfig(() => ({
       // 忽略不必要的文件监听
       ignored: ["**/src-tauri/**", "**/node_modules/**", "**/.git/**"],
     },
+    // 代理配置，解决浏览器环境下的CORS问题
+    proxy: {
+      // 代理LM Studio API请求
+      '/api/lmstudio': {
+        target: 'http://localhost:1234',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/lmstudio/, ''),
+        configure: (proxy, _options) => {
+          proxy.on('error', (err, _req, _res) => {
+            console.log('LM Studio代理错误:', err);
+          });
+          proxy.on('proxyReq', (proxyReq, req, _res) => {
+            console.log('代理请求:', req.method, req.url, '-> LM Studio');
+            // 确保正确设置Content-Type
+            if (req.method === 'POST') {
+              proxyReq.setHeader('Content-Type', 'application/json');
+            }
+          });
+          proxy.on('proxyRes', (proxyRes, req, res) => {
+            // 设置CORS头
+            proxyRes.headers['Access-Control-Allow-Origin'] = '*';
+            proxyRes.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS';
+            proxyRes.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
+          });
+        }
+      }
+    }
   },
 
   // 优化依赖预构建

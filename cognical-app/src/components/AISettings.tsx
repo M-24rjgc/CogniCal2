@@ -14,6 +14,7 @@ import {
   saveAISettings,
   loadAISettings
 } from '../lib/ai/AIClient';
+import { environmentService } from '../lib/environment/EnvironmentService';
 
 interface AISettingsProps {}
 
@@ -148,6 +149,8 @@ const AISettings: React.FC<AISettingsProps> = () => {
             </Select>
           </div>
 
+
+
           {/* 配置表单 */}
           {settings.provider !== 'none' && settings.config && (
             <div className="space-y-4 p-4 border rounded-lg bg-gray-50">
@@ -239,12 +242,35 @@ const AISettings: React.FC<AISettingsProps> = () => {
             </div>
           )}
 
+          {/* 环境特定提示 */}
+          {!environmentService.isTauriEnvironment() && (
+            <div className="p-4 border rounded-lg bg-green-50 border-green-200">
+              <div className="flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                <div>
+                  <h4 className="font-medium text-green-800">浏览器环境支持</h4>
+                  <p className="text-sm text-green-700 mt-1">
+                    您当前在浏览器中使用 CogniCal。<strong>现在已支持 LM Studio 在浏览器中使用</strong>！
+                  </p>
+                  <div className="mt-2 text-sm text-green-700">
+                    <p className="font-medium">使用说明：</p>
+                    <ul className="list-disc list-inside mt-1 space-y-1">
+                      <li><strong>LM Studio</strong> - 通过代理服务器访问，无需额外配置</li>
+                      <li><strong>OpenAI API</strong> - 直接支持，提供云端AI服务</li>
+                      <li><strong>桌面应用</strong> - 获得最佳性能和完整功能</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 使用说明 */}
           <div className="p-4 border rounded-lg bg-blue-50 border-blue-200">
             <h4 className="font-medium text-blue-800 mb-2">使用说明</h4>
             <div className="text-sm text-blue-700 space-y-1">
-              <p><strong>OpenAI:</strong> 需要有效的API密钥，提供最佳的AI体验，但会产生API调用费用。</p>
-              <p><strong>LM Studio:</strong> 本地AI服务，无需API密钥，数据不会离开您的设备，但需要先安装并运行LM Studio。</p>
+              <p><strong>OpenAI:</strong> 需要有效的API密钥，提供最佳的AI体验，但会产生API调用费用。{!environmentService.isTauriEnvironment() && ' 在浏览器中推荐使用。'}</p>
+              <p><strong>LM Studio:</strong> 本地AI服务，无需API密钥，数据不会离开您的设备。{!environmentService.isTauriEnvironment() ? ' 需要桌面应用支持。' : ' 需要先安装并运行LM Studio。'}</p>
               <p><strong>隐私:</strong> 使用LM Studio时，所有AI处理都在本地进行，确保数据隐私。</p>
             </div>
           </div>

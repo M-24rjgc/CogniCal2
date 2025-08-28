@@ -68,7 +68,32 @@ export default function Dashboard({ onTaskSelect }: DashboardProps) {
       }`;
 
       const analysisResult = await aiClient.generateResponse(analysisPrompt);
-      const analysis = JSON.parse(analysisResult);
+      
+      // 验证响应是否为有效的JSON
+      if (!analysisResult || analysisResult.trim() === '' || analysisResult.trim().toLowerCase() === 'none' || analysisResult.trim().toLowerCase() === 'null') {
+        throw new Error('AI返回了无效响应');
+      }
+      
+      // 处理可能的markdown格式响应
+      let cleanResponse = analysisResult.trim();
+      if (cleanResponse.startsWith('```json')) {
+        cleanResponse = cleanResponse.replace(/^```json\s*/, '').replace(/\s*```$/, '');
+      } else if (cleanResponse.startsWith('```')) {
+        cleanResponse = cleanResponse.replace(/^```\s*/, '').replace(/\s*```$/, '');
+      }
+      
+      let analysis;
+      try {
+        analysis = JSON.parse(cleanResponse);
+      } catch (parseError) {
+        console.error('AI响应JSON解析失败:', parseError, '原始响应:', analysisResult);
+        throw new Error(`JSON解析失败: ${(parseError as Error).message || String(parseError)}`);
+      }
+      
+      // 验证analysis结构
+      if (!analysis || typeof analysis !== 'object') {
+        throw new Error('AI返回的结果格式不正确');
+      }
       
       setAiAnalysis(analysis);
     } catch (error: any) {

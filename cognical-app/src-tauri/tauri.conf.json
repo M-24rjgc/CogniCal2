@@ -29,11 +29,6 @@
   "plugins": {
     "sql": {
       "preload": ["sqlite:cognical.db"]
-    },
-    "http": {
-      "all": true,
-      "request": true,
-      "scope": ["https://api.openai.com/*", "http://localhost:*"]
     }
   },
   "bundle": {
