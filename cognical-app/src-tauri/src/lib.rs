@@ -146,6 +146,13 @@ async fn proxy_lmstudio(method: String, path: String, body: Option<JsonValue>) -
                 client.post(&url).send().await.map_err(|e| e.to_string())?
             }
         }
+        "OPTIONS" => {
+            // 处理CORS预检请求，直接返回成功响应
+            return Ok(serde_json::json!({
+                "status": "ok",
+                "message": "CORS preflight handled"
+            }));
+        }
         _ => return Err("Unsupported method".into())
     };
 
