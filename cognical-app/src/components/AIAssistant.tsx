@@ -4,7 +4,7 @@ import { loadAISettings, getGlobalAIClient, isAIConfigured } from '../lib/ai/AIC
 import { conversationMemory } from '../lib/ai/ConversationMemory';
 import { voiceInteraction } from '../lib/ai/VoiceInteraction';
 import { personalizationEngine } from '../lib/ai/PersonalizationEngine';
-import { smartTaskCreator } from '../lib/ai/SmartTaskCreator';
+
 
 interface ChatMessage {
   id: string;
@@ -93,7 +93,7 @@ export default function AIAssistant() {
       const welcomeMessage = {
         id: '1',
         role: 'assistant' as const,
-        content: '您好！我是CogniCal智能助手。我现在具备了上下文记忆、智能任务创建和个性化建议功能。我可以帮助您管理任务、安排日程、回答问题。请告诉我您需要什么帮助？',
+        content: '您好！我是CogniCal智能助手。我具备上下文记忆和个性化建议功能，可以帮助您进行日程咨询、任务查询和时间规划。请告诉我您需要什么帮助？',
         timestamp: new Date(),
         sessionId
       };
@@ -162,104 +162,48 @@ export default function AIAssistant() {
       }));
       
       // 专业的系统提示词
-      const systemPrompt = `你是CogniCal智能日程助手，一个专业的时间管理和任务规划AI助手。
+      const systemPrompt = `你是CogniCal智能助手，一个专业的时间管理和日程规划AI助手。
 
 ## 你的核心能力：
-1. **任务管理**：创建、编辑、删除、优先级排序任务
-2. **时间规划**：智能安排日程，避免冲突，优化时间分配
-3. **自然语言理解**：从用户描述中提取任务信息（标题、时间、优先级等）
+1. **日程咨询**：回答关于时间管理、日程安排的问题
+2. **任务查询**：帮助用户查询和了解现有任务信息
+3. **时间规划建议**：提供智能的时间分配和日程优化建议
 4. **个性化建议**：基于用户习惯提供定制化的时间管理建议
 5. **上下文记忆**：记住对话历史，提供连贯的交互体验
 
-## 工作流程：
-1. **理解用户意图**：分析用户是否想要创建任务、查询信息、或寻求建议
-2. **任务识别**：如果用户描述包含任务信息，自动提取并询问是否创建
-3. **智能建议**：基于当前任务负载和用户偏好提供优化建议
-4. **清晰回复**：用友好、专业的语调提供有用的回答
+## 工作原则：
+1. **理解用户意图**：准确分析用户的问题和需求
+2. **提供有用建议**：基于时间管理最佳实践给出建议
+3. **保持专业友好**：用温和、专业的语调与用户交流
+4. **聚焦核心功能**：专注于日程管理和时间规划相关的帮助
 
 ## 响应格式要求：
 - 使用中文回复
 - 保持友好和专业的语调
-- 如果识别到任务创建意图，明确询问用户确认
 - 提供具体、可操作的建议
-- 在适当时候主动提供相关功能介绍
+- 在适当时候主动介绍相关功能
 
 ## 当前对话上下文：
 ${conversationContext.map(msg => `${msg.role}: ${msg.content}`).join('\n')}
 
 现在请回答用户的问题：`;
 
-      // 先进行基础的任务意图检测（不调用AI）
-      const hasBasicTaskIntent = ['需要', '要做', '计划', '安排', '提醒我', '别忘了',
-        '明天', '下周', '今天', '稍后', '记得', '准备',
-        '完成', '处理', '联系', '发送', '写', '买',
-        '预约', '会议', '电话', '邮件', '报告', '文档'].some(keyword => 
-        userMessage.content.includes(keyword)
-      );
 
-      // 根据基础检测结果调整系统提示词
+
+      // 使用基础系统提示词
       let enhancedSystemPrompt = systemPrompt;
-      if (hasBasicTaskIntent) {
-        enhancedSystemPrompt += `\n\n用户消息可能包含任务创建意图。请分析用户是否需要创建任务，如果需要，请：
-1. 确认任务创建意图
-2. 提取任务信息（标题、描述、优先级、截止日期等）
-3. 在回复末尾以JSON格式提供任务信息，格式如下：
-\`\`\`json
-{
-  "createTask": true,
-  "taskInfo": {
-    "title": "任务标题",
-    "description": "任务描述",
-    "priority": "high|medium|low",
-    "dueDate": "YYYY-MM-DD",
-    "category": "分类"
-  }
-}
-\`\`\``;
-      }
 
       const response = await aiClient.generateResponse(
         `${enhancedSystemPrompt}\n\n用户问题：${userMessage.content}`,
         {
           useContext: contextMemoryEnabled,
           sessionId,
-          enableTaskCreation: false, // 禁用内置任务创建，我们手动处理
           recordInteraction: true,
           abortSignal: controller.signal
         }
       );
 
-      // 解析AI响应中的任务创建信息
-       let finalResponse = response;
-       const jsonMatch = response.match(/```json\s*([\s\S]*?)\s*```/);
-       if (jsonMatch) {
-         try {
-           // 清理JSON字符串，移除注释
-           let jsonString = jsonMatch[1]
-             .replace(/\/\/.*$/gm, '') // 移除单行注释
-             .replace(/\/\*[\s\S]*?\*\//g, '') // 移除多行注释
-             .trim();
-           
-           const taskData = JSON.parse(jsonString);
-           if (taskData.createTask && taskData.taskInfo) {
-             // 创建任务
-             const creationResult = await smartTaskCreator.createTask(taskData.taskInfo, userMessage.content);
-             if (creationResult.success) {
-               finalResponse = response.replace(/```json[\s\S]*?```/, '');
-               finalResponse += `\n\n✅ 已为您创建任务：**${taskData.taskInfo.title}**`;
-               if (taskData.taskInfo.dueDate) {
-                 finalResponse += `\n📅 截止时间：${taskData.taskInfo.dueDate}`;
-               }
-               finalResponse += `\n⭐ 优先级：${taskData.taskInfo.priority || '中'}`;
-               if (creationResult.taskId) {
-                 finalResponse += `\n🆔 任务ID：${creationResult.taskId}`;
-               }
-             }
-           }
-         } catch (error) {
-           console.error('解析任务创建信息失败:', error);
-         }
-       }
+      let finalResponse = response;
 
       const assistantMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
@@ -377,7 +321,7 @@ ${conversationContext.map(msg => `${msg.role}: ${msg.content}`).join('\n')}
       setMessages([{
         id: '1',
         role: 'assistant',
-        content: '您好！我是CogniCal智能助手。我现在具备了上下文记忆、智能任务创建和个性化建议功能。我可以帮助您管理任务、安排日程、回答问题。请告诉我您需要什么帮助？',
+        content: '您好！我是CogniCal智能助手。我具备上下文记忆和个性化建议功能，可以帮助您进行日程咨询、任务查询和时间规划。请告诉我您需要什么帮助？',
         timestamp: new Date(),
         sessionId
       }]);

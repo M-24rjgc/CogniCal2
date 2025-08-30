@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { environmentService } from "../environment/EnvironmentService";
 import { invoke } from "@tauri-apps/api/core";
 import { conversationMemory, ConversationMessage } from './ConversationMemory';
-import { smartTaskCreator } from './SmartTaskCreator';
+
 import { personalizationEngine } from './PersonalizationEngine';
 
 // AI配置接口 - 按照.kiro规格文档
@@ -208,14 +208,12 @@ export class RealAIClient {
   async generateResponse(prompt: string, options?: {
     useContext?: boolean;
     sessionId?: string;
-    enableTaskCreation?: boolean;
     recordInteraction?: boolean;
     abortSignal?: AbortSignal;
   }): Promise<string> {
     const {
       useContext = true,
       sessionId,
-      enableTaskCreation = true,
       recordInteraction = true,
       abortSignal
     } = options || {};
@@ -279,14 +277,7 @@ export class RealAIClient {
       });
     }
 
-    // 智能任务创建
-    if (enableTaskCreation) {
-      try {
-        await smartTaskCreator.processMessage(prompt, response);
-      } catch (error) {
-        console.warn('智能任务创建失败:', error);
-      }
-    }
+
 
     // 记录用户行为用于个性化学习
     if (recordInteraction) {
@@ -487,7 +478,6 @@ export async function callAI(
   options?: {
     useContext?: boolean;
     sessionId?: string;
-    enableTaskCreation?: boolean;
     recordInteraction?: boolean;
   }
 ): Promise<string> {

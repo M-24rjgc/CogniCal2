@@ -174,8 +174,9 @@ export const useTaskStore = create<TaskState>()(
           } else {
             // 保存到localStorage（兼容Web环境）
             const tasks = get().tasks;
-            const maxId =
-              tasks.length > 0 ? Math.max(...tasks.map((t) => t.id)) : 0;
+            // 修复ID生成逻辑，过滤掉无效的ID值
+            const validIds = tasks.map((t) => t.id).filter((id) => !isNaN(id) && id > 0);
+            const maxId = validIds.length > 0 ? Math.max(...validIds) : 0;
             savedTask = { ...newTask, id: maxId + 1 };
 
             const updatedTasks = [...tasks, savedTask];
