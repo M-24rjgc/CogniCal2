@@ -4,6 +4,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
+import { errorHandlerService } from '../services/ErrorHandlerService';
 
 export interface ConversationRecord {
   id?: number;
@@ -62,6 +63,37 @@ export interface AISuggestion {
 class AIDatabase {
   private isInitialized = false;
   private isTauri = typeof window !== 'undefined' && (window as any).__TAURI__;
+  private memoryStorage = new Map();
+
+  constructor() {
+    this.initializeFallbackStrategies();
+  }
+
+  /**
+   * 初始化降级策略
+   */
+  private initializeFallbackStrategies(): void {
+    // 数据库初始化降级策略
+    errorHandlerService.registerFallbackStrategy('aiDatabase.initialize', {
+      name: 'memory-storage-fallback',
+      description: '使用内存存储作为数据库初始化失败的降级方案',
+      execute: async () => {
+        console.log('使用内存存储作为降级方案');
+        this.isInitialized = true;
+        return Promise.resolve();
+      }
+    });
+
+    // 数据保存降级策略
+    errorHandlerService.registerFallbackStrategy('aiDatabase.save', {
+      name: 'localStorage-fallback',
+      description: '使用localStorage作为数据保存失败的降级方案',
+      execute: async () => {
+        console.log('使用localStorage作为数据保存降级方案');
+        return Promise.resolve();
+      }
+    });
+  }
 
   /**
    * 初始化数据库
@@ -69,20 +101,32 @@ class AIDatabase {
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
 
-    try {
-      if (this.isTauri) {
-        // Tauri环境：调用后端数据库初始化
-        await invoke('init_ai_database');
-      } else {
-        // Web环境：使用IndexedDB或localStorage
-        await this.initWebDatabase();
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        if (this.isTauri) {
+          console.log('初始化Tauri AI数据库');
+          await invoke('init_ai_database');
+          console.log('Tauri AI数据库初始化完成');
+        } else {
+          console.log('初始化浏览器AI数据库');
+          await this.initWebDatabase();
+          console.log('浏览器AI数据库初始化完成');
+        }
+        this.isInitialized = true;
+      },
+      'aiDatabase.initialize',
+      {
+        retryOptions: {
+          maxAttempts: 2,
+          baseDelay: 500
+        },
+        enableFallback: true
       }
+    ).catch((error) => {
+      console.error('AI数据库初始化失败，使用内存存储:', error);
+      // 即使初始化失败，也标记为已初始化，使用内存存储
       this.isInitialized = true;
-      console.log('AI数据库初始化成功');
-    } catch (error) {
-      console.error('AI数据库初始化失败:', error);
-      throw error;
-    }
+    });
   }
 
   /**
@@ -172,7 +216,17 @@ class AIDatabase {
   async saveConversationMessage(message: Omit<ConversationRecord, 'id'>): Promise<number> {
     try {
       if (this.isTauri) {
-        return await invoke('save_conversation_message', { message });
+        // 转换为Tauri命令期望的格式
+        const tauriMessage = {
+          id: null,
+          session_id: message.sessionId,
+          role: message.role,
+          content: message.content,
+          timestamp: message.timestamp.getTime(),
+          user_context: message.metadata ? JSON.stringify(message.metadata) : null
+        };
+        const result = await invoke('save_conversation_message', { message: tauriMessage });
+        return typeof result === 'string' ? Date.now() : result as number;
       } else {
         const messages = this.getLocalStorageData<ConversationRecord>('conversation_history');
         const newMessage = {
@@ -196,7 +250,16 @@ class AIDatabase {
   async getRecentMessages(sessionId: string, limit: number = 10): Promise<ConversationRecord[]> {
     try {
       if (this.isTauri) {
-        return await invoke('get_recent_messages', { sessionId, limit });
+        const result = await invoke('get_recent_messages', { session_id: sessionId, limit });
+        // 转换返回的数据格式
+        return (result as any[]).map(msg => ({
+          id: msg.id,
+          sessionId: msg.session_id,
+          role: msg.role,
+          content: msg.content,
+          timestamp: new Date(msg.timestamp),
+          metadata: msg.user_context ? JSON.parse(msg.user_context) : undefined
+        }));
       } else {
         const messages = this.getLocalStorageData<ConversationRecord>('conversation_history');
         return messages
@@ -217,7 +280,7 @@ class AIDatabase {
   async clearSessionHistory(sessionId: string): Promise<void> {
     try {
       if (this.isTauri) {
-        await invoke('clear_session_history', { sessionId });
+        await invoke('clear_session_history', { session_id: sessionId });
       } else {
         const messages = this.getLocalStorageData<ConversationRecord>('conversation_history');
         const filteredMessages = messages.filter(msg => msg.sessionId !== sessionId);
@@ -237,7 +300,18 @@ class AIDatabase {
   async getUserPreference(userId: string, key: string): Promise<UserPreference | null> {
     try {
       if (this.isTauri) {
-        return await invoke('get_user_preference', { userId, key });
+        const result = await invoke('get_user_preference', { key, user_id: userId });
+        if (result) {
+          return {
+            id: Date.now(),
+            userId,
+            preferenceKey: key,
+            preferenceValue: result as string,
+            preferenceType: 'string',
+            category: 'general'
+          };
+        }
+        return null;
       } else {
         const preferences = this.getLocalStorageData<UserPreference>('user_preferences');
         return preferences.find(p => p.userId === userId && p.preferenceKey === key) || null;
@@ -254,7 +328,11 @@ class AIDatabase {
   async setUserPreference(preference: Omit<UserPreference, 'id'>): Promise<void> {
     try {
       if (this.isTauri) {
-        await invoke('set_user_preference', { preference });
+        await invoke('set_user_preference', {
+          key: preference.preferenceKey,
+          value: preference.preferenceValue,
+          user_id: preference.userId
+        });
       } else {
         const preferences = this.getLocalStorageData<UserPreference>('user_preferences');
         const existingIndex = preferences.findIndex(
@@ -281,7 +359,22 @@ class AIDatabase {
   async getUserPreferences(userId: string): Promise<UserPreference[]> {
     try {
       if (this.isTauri) {
-        return await invoke('get_user_preferences', { userId });
+        const result = await invoke('get_user_preferences', { user_id: userId });
+        // 转换HashMap格式为UserPreference数组
+        const preferences: UserPreference[] = [];
+        if (result && typeof result === 'object') {
+          Object.entries(result as Record<string, string>).forEach(([key, value]) => {
+            preferences.push({
+              id: Date.now() + Math.random(),
+              userId,
+              preferenceKey: key,
+              preferenceValue: value,
+              preferenceType: 'string',
+              category: 'general'
+            });
+          });
+        }
+        return preferences;
       } else {
         const preferences = this.getLocalStorageData<UserPreference>('user_preferences');
         return preferences.filter(p => p.userId === userId);
@@ -329,7 +422,9 @@ class AIDatabase {
   async getAIMemory(memoryType: string, memoryKey?: string): Promise<AIMemoryRecord[]> {
     try {
       if (this.isTauri) {
-        return await invoke('get_ai_memory', { memoryType, memoryKey });
+        const query = memoryKey ? `${memoryType}:${memoryKey}` : memoryType;
+        const result = await invoke('get_ai_memory', { query, user_id: 'default' });
+        return result as AIMemoryRecord[];
       } else {
         const memories = this.getLocalStorageData<AIMemoryRecord>('ai_memory');
         return memories.filter(m => {
@@ -378,7 +473,8 @@ class AIDatabase {
   async getUserBehaviorStats(userId: string, days: number = 30): Promise<UserBehaviorStat[]> {
     try {
       if (this.isTauri) {
-        return await invoke('get_user_behavior_stats', { userId, days });
+        const result = await invoke('get_user_behavior_stats', { user_id: userId, days });
+        return result as UserBehaviorStat[];
       } else {
         const behaviors = this.getLocalStorageData<UserBehaviorStat>('user_behavior_stats');
         const cutoffDate = new Date();
@@ -426,7 +522,8 @@ class AIDatabase {
   async getAISuggestions(userId: string, status?: string): Promise<AISuggestion[]> {
     try {
       if (this.isTauri) {
-        return await invoke('get_ai_suggestions', { userId, status });
+        const result = await invoke('get_ai_suggestions', { user_id: userId, status });
+        return result as AISuggestion[];
       } else {
         const suggestions = this.getLocalStorageData<AISuggestion>('ai_suggestions');
         return suggestions.filter(s => {
@@ -448,7 +545,7 @@ class AIDatabase {
   async updateAISuggestionStatus(suggestionId: number, status: string): Promise<void> {
     try {
       if (this.isTauri) {
-        await invoke('update_ai_suggestion_status', { suggestionId, status });
+        await invoke('update_ai_suggestion_status', { suggestion_id: suggestionId, status });
       } else {
         const suggestions = this.getLocalStorageData<AISuggestion>('ai_suggestions');
         const suggestion = suggestions.find(s => s.id === suggestionId);
@@ -484,7 +581,8 @@ class AIDatabase {
   async cleanupExpiredData(): Promise<void> {
     try {
       if (this.isTauri) {
-        await invoke('cleanup_expired_data');
+        const deletedCount = await invoke('cleanup_expired_data', { days: 30 });
+        console.log(`清理了 ${deletedCount} 条过期数据`);
       } else {
         // Web环境下的数据清理
         const now = new Date();

@@ -4,6 +4,7 @@ import { aiDatabase } from '../database/AIDatabase';
 import { environmentService } from '../environment/EnvironmentService';
 import { conversationMemory, UserContext } from './ConversationMemory';
 import { getGlobalAIClient } from './AIClient';
+import { errorHandlerService } from '../services/ErrorHandlerService';
 
 export interface UserBehaviorPattern {
   activityType: string;
@@ -47,8 +48,55 @@ class PersonalizationEngine {
   private readonly ANALYSIS_INTERVAL = 24 * 60 * 60 * 1000; // 24小时
 
   constructor() {
+    this.initializeFallbackStrategies();
     this.loadBehaviorPatterns();
     this.schedulePeriodicAnalysis();
+  }
+
+  /**
+   * 初始化降级策略
+   */
+  private initializeFallbackStrategies(): void {
+    // 行为模式保存降级策略
+    errorHandlerService.registerFallbackStrategy('personalization.saveBehaviorPatterns', {
+      name: 'memory-only-patterns',
+      description: '使用内存存储行为模式',
+      execute: async () => {
+        console.log('行为模式保存失败，使用内存存储');
+        return Promise.resolve();
+      }
+    });
+
+    // 学习历史保存降级策略
+    errorHandlerService.registerFallbackStrategy('personalization.saveLearningHistory', {
+      name: 'memory-only-history',
+      description: '使用内存存储学习历史',
+      execute: async () => {
+        console.log('学习历史保存失败，使用内存存储');
+        return Promise.resolve();
+      }
+    });
+
+    // 用户偏好保存降级策略
+    errorHandlerService.registerFallbackStrategy('personalization.saveUserPreferences', {
+      name: 'memory-only-preferences',
+      description: '使用内存存储用户偏好',
+      execute: async () => {
+        console.log('用户偏好保存失败，使用内存存储');
+        return Promise.resolve();
+      }
+    });
+
+    // 行为模式加载降级策略
+    errorHandlerService.registerFallbackStrategy('personalization.loadBehaviorPatterns', {
+      name: 'default-patterns',
+      description: '使用默认行为模式',
+      execute: async () => {
+        console.log('行为模式加载失败，使用默认配置');
+        this.behaviorPatterns = new Map();
+        return Promise.resolve();
+      }
+    });
   }
 
   // 记录用户行为
@@ -459,61 +507,93 @@ class PersonalizationEngine {
 
   // 保存行为模式
   private async saveBehaviorPatterns(): Promise<void> {
-    try {
-      const data = Object.fromEntries(this.behaviorPatterns);
-      
-      if (environmentService.isTauriEnvironment()) {
-        await invoke('save_behavior_patterns', { patterns: data });
-      } else {
-        localStorage.setItem('behavior_patterns', JSON.stringify(data));
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        const data = Object.fromEntries(this.behaviorPatterns);
+        
+        if (environmentService.isTauriEnvironment()) {
+          await invoke('save_behavior_patterns', { patterns: data });
+        } else {
+          localStorage.setItem('behavior_patterns', JSON.stringify(data));
+        }
+      },
+      'personalization.saveBehaviorPatterns',
+      {
+        retryOptions: {
+          maxAttempts: 2,
+          baseDelay: 500
+        },
+        enableFallback: true
       }
-    } catch (error) {
-      console.error('保存行为模式失败:', error);
-    }
+    );
   }
 
   // 加载行为模式
   private async loadBehaviorPatterns(): Promise<void> {
-    try {
-      let data: Record<string, UserBehaviorPattern> = {};
-      
-      if (environmentService.isTauriEnvironment()) {
-        data = await invoke('load_behavior_patterns') || {};
-      } else {
-        const stored = localStorage.getItem('behavior_patterns');
-        data = stored ? JSON.parse(stored) : {};
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        let data: Record<string, UserBehaviorPattern> = {};
+        
+        if (environmentService.isTauriEnvironment()) {
+          data = await invoke('load_behavior_patterns') || {};
+        } else {
+          const stored = localStorage.getItem('behavior_patterns');
+          data = stored ? JSON.parse(stored) : {};
+        }
+        
+        this.behaviorPatterns = new Map(Object.entries(data));
+      },
+      'personalization.loadBehaviorPatterns',
+      {
+        retryOptions: {
+          maxAttempts: 3,
+          baseDelay: 1000
+        },
+        enableFallback: true
       }
-      
-      this.behaviorPatterns = new Map(Object.entries(data));
-    } catch (error) {
-      console.error('加载行为模式失败:', error);
-    }
+    );
   }
 
   // 保存学习历史
   private async saveLearningHistory(): Promise<void> {
-    try {
-      if (environmentService.isTauriEnvironment()) {
-        await invoke('save_learning_history', { history: this.learningHistory });
-      } else {
-        localStorage.setItem('learning_history', JSON.stringify(this.learningHistory));
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        if (environmentService.isTauriEnvironment()) {
+          await invoke('save_learning_history', { history: this.learningHistory });
+        } else {
+          localStorage.setItem('learning_history', JSON.stringify(this.learningHistory));
+        }
+      },
+      'personalization.saveLearningHistory',
+      {
+        retryOptions: {
+          maxAttempts: 2,
+          baseDelay: 500
+        },
+        enableFallback: true
       }
-    } catch (error) {
-      console.error('保存学习历史失败:', error);
-    }
+    );
   }
 
   // 保存用户偏好
   private async saveUserPreferences(userContext: UserContext): Promise<void> {
-    try {
-      if (environmentService.isTauriEnvironment()) {
-        await invoke('save_user_context', { context: userContext });
-      } else {
-        localStorage.setItem('user_context', JSON.stringify(userContext));
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        if (environmentService.isTauriEnvironment()) {
+          await invoke('save_user_context', { context: userContext });
+        } else {
+          localStorage.setItem('user_context', JSON.stringify(userContext));
+        }
+      },
+      'personalization.saveUserPreferences',
+      {
+        retryOptions: {
+          maxAttempts: 2,
+          baseDelay: 500
+        },
+        enableFallback: true
       }
-    } catch (error) {
-      console.error('保存用户偏好失败:', error);
-    }
+    );
   }
 
   // 获取行为模式统计

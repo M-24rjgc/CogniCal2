@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { environmentService } from "../environment/EnvironmentService";
+import { errorHandlerService } from "../services/ErrorHandlerService";
 import { invoke } from "@tauri-apps/api/core";
 import { conversationMemory, ConversationMessage } from './ConversationMemory';
 
@@ -54,6 +55,23 @@ export class RealAIClient {
         dangerouslyAllowBrowser: true,
       });
     }
+    
+    this.initializeFallbackStrategies();
+  }
+
+  /**
+   * 初始化降级策略
+   */
+  private initializeFallbackStrategies(): void {
+    // 注册LM Studio的降级策略
+    errorHandlerService.registerFallbackStrategy('lmStudioRequest', {
+      name: 'openai-fallback',
+      description: '使用OpenAI API作为LM Studio的降级方案',
+      execute: async () => {
+        console.log('LM Studio不可用，尝试使用OpenAI API');
+        throw new Error('LM Studio服务不可用，请考虑配置OpenAI API作为替代方案');
+      }
+    });
   }
 
 
@@ -61,89 +79,73 @@ export class RealAIClient {
   // LM Studio helper - 使用 fetch 直接请求，确保始终发送 messages 字段
   private async lmStudioRequest(path: string, body: any, abortSignal?: AbortSignal) {
     const apiUrl = this.settings.config!.apiUrl.replace(/\/+$/, "");
-    const url = `${apiUrl}${path.startsWith("/") ? "" : "/"}${path}`;
+    const fullUrl = `${apiUrl}${path.startsWith("/") ? "" : "/"}${path}`;
     
     // 设置请求超时时间（30秒）
     const timeoutMs = 30000;
     
-    // 在 Tauri 环境中通过后端代理调用以避免 CORS/渲染器网络限制
-    if (environmentService.isTauriEnvironment()) {
-      try {
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('请求超时')), timeoutMs);
-        });
-        
-        const requestPromise = invoke("proxy_lmstudio", {
-          method: "POST",
-          path: url,
-          body,
-        });
-        
-        // 如果有 abortSignal，监听取消事件
-        if (abortSignal) {
-          const abortPromise = new Promise((_, reject) => {
-            abortSignal.addEventListener('abort', () => {
-              reject(new Error('请求已被用户取消'));
-            });
+    return await errorHandlerService.executeWithErrorHandling(
+      async () => {
+        // 在 Tauri 环境中通过后端代理调用以避免 CORS/渲染器网络限制
+        if (environmentService.isTauriEnvironment()) {
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error('请求超时')), timeoutMs);
           });
           
-          const res = await Promise.race([requestPromise, timeoutPromise, abortPromise]);
+          // 确保传递完整的URL给proxy_lmstudio
+          const requestPromise = invoke("proxy_lmstudio", {
+            method: "POST",
+            path: fullUrl, // 这里已经是完整的URL
+            body,
+          });
+          
+          // 如果有 abortSignal，监听取消事件
+          if (abortSignal) {
+            const abortPromise = new Promise((_, reject) => {
+              abortSignal.addEventListener('abort', () => {
+                reject(new Error('请求已被用户取消'));
+              });
+            });
+            
+            const res = await Promise.race([requestPromise, timeoutPromise, abortPromise]);
+            return res as any;
+          }
+          
+          const res = await Promise.race([requestPromise, timeoutPromise]);
           return res as any;
         }
+
+        // 浏览器环境下通过Vite代理访问LM Studio
+        const browserApiUrl = this.settings.config!.apiUrl.replace(/\/+$/, "");
+        // 将localhost:1234替换为代理路径/api/lmstudio
+        const proxyUrl = browserApiUrl.replace('http://localhost:1234', '/api/lmstudio');
+        const url = `${proxyUrl}${path}`;
         
-        const res = await Promise.race([requestPromise, timeoutPromise]);
-        return res as any;
-      } catch (err: any) {
-        if (err.message === '请求超时') {
-          throw new Error(`LM Studio 请求超时（${timeoutMs/1000}秒），请检查模型是否正在运行或降低请求复杂度`);
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal: abortSignal
+        });
+
+        if (!response.ok) {
+          throw new Error(`LM Studio请求失败: ${response.status} ${response.statusText}`);
         }
-        throw new Error(
-          err?.message || "LM Studio 请求（通过 Tauri 代理）失败"
-        );
-      }
-    }
 
-    // 浏览器环境下通过Vite代理访问LM Studio
-    try {
-      const apiUrl = this.settings.config!.apiUrl.replace(/\/+$/, "");
-      // 将localhost:1234替换为代理路径/api/lmstudio
-      const proxyUrl = apiUrl.replace('http://localhost:1234', '/api/lmstudio');
-      const url = `${proxyUrl}${path}`;
-      
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: abortSignal
-      });
-
-      if (!response.ok) {
-        throw new Error(`LM Studio请求失败: ${response.status} ${response.statusText}`);
+        return await response.json();
+      },
+      'lmStudioRequest',
+      {
+        retryOptions: {
+          maxAttempts: 3,
+          baseDelay: 1000,
+          maxDelay: 5000,
+          backoffFactor: 2
+        }
       }
-
-      return await response.json();
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
-        throw new Error('请求已取消');
-      }
-      
-      // 如果代理失败，提供友好的错误提示
-      if (error.message.includes('fetch')) {
-        throw new Error(
-          `无法连接到 LM Studio 服务。请确保：\n\n` +
-          `1. LM Studio 正在运行并监听端口 1234\n` +
-          `2. 已加载模型并启动服务器\n` +
-          `3. 防火墙允许本地连接\n\n` +
-          `如果问题持续，可以尝试：\n` +
-          `- 使用 Tauri 桌面应用版本\n` +
-          `- 配置使用 OpenAI API 服务`
-        );
-      }
-      
-      throw error;
-    }
+    );
   }
 
   // 测试连接
@@ -157,7 +159,8 @@ export class RealAIClient {
           await invoke("proxy_lmstudio", { method: "GET", path: url });
           return;
         } catch (err: any) {
-          throw new Error(err?.message || "LM Studio /models 请求（代理）失败");
+          console.error('LM Studio连接测试失败:', { url, error: err });
+          throw new Error(`LM Studio连接测试失败: ${err?.message || '未知错误'}\n\n请检查：\n1. LM Studio是否正在运行\n2. 模型是否已加载\n3. API地址是否正确: ${apiUrl}`);
         }
       }
 

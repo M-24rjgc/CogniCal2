@@ -92,8 +92,7 @@ class ConversationMemory {
       if (environmentService.isTauriEnvironment()) {
         const result = await invoke('search_conversation_history', {
           query,
-          limit,
-          sessionId: this.currentSessionId
+          limit
         });
         return result as ConversationMessage[];
       } else {
@@ -242,7 +241,12 @@ class ConversationMemory {
   private async saveSession(session: ConversationSession): Promise<void> {
     try {
       if (environmentService.isTauriEnvironment()) {
-        await invoke('save_conversation_session', { session });
+        // 使用用户偏好系统保存会话信息
+        await invoke('set_user_preference', { 
+          key: `session_${session.id}`, 
+          value: JSON.stringify(session),
+          user_id: 'default_user'
+        });
       } else {
         const stored = localStorage.getItem('conversation_sessions') || '[]';
         const sessions = JSON.parse(stored);
@@ -258,7 +262,11 @@ class ConversationMemory {
   private async loadUserContext(): Promise<void> {
     try {
       if (environmentService.isTauriEnvironment()) {
-        this.userContext = await invoke('load_user_context');
+        const contextData = await invoke('get_user_preference', {
+          key: 'user_context',
+          user_id: 'default_user'
+        });
+        this.userContext = contextData ? JSON.parse(contextData as string) : this.getDefaultUserContext();
       } else {
         const stored = localStorage.getItem('user_context');
         this.userContext = stored ? JSON.parse(stored) : this.getDefaultUserContext();
@@ -297,7 +305,11 @@ class ConversationMemory {
 
     try {
       if (environmentService.isTauriEnvironment()) {
-        await invoke('save_user_context', { context: this.userContext });
+        await invoke('set_user_preference', {
+          key: 'user_context',
+          value: JSON.stringify(this.userContext),
+          user_id: 'default_user'
+        });
       } else {
         localStorage.setItem('user_context', JSON.stringify(this.userContext));
       }
