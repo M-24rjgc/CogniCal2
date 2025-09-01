@@ -4,6 +4,7 @@ import { environmentService } from '../environment/EnvironmentService';
 import { getGlobalAIClient } from './AIClient';
 import { conversationMemory } from './ConversationMemory';
 import { aiDatabase } from '../database/AIDatabase';
+import { errorHandlerService } from '../services/ErrorHandlerService';
 
 export interface TaskIntent {
   hasTaskIntent: boolean;
@@ -438,7 +439,21 @@ class SmartTaskCreator {
       };
 
       if (environmentService.isTauriEnvironment()) {
-        const result = await invoke('create_task', { task });
+        const result = await errorHandlerService.handleTauriCommand(
+          () => invoke('create_task', { task }),
+          {
+            fallback: () => {
+              // Web环境下保存到localStorage
+              const stored = localStorage.getItem('tasks') || '[]';
+              const tasks = JSON.parse(stored);
+              tasks.push(task);
+              localStorage.setItem('tasks', JSON.stringify(tasks));
+              return task;
+            },
+            showNotification: false,
+            logError: true
+          }
+        );
         
         // 记录任务创建行为
         await aiDatabase.recordUserBehavior({

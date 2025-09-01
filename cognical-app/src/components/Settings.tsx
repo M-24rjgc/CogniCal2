@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   Settings as SettingsIcon, 
   Bell, 
@@ -17,8 +17,8 @@ import DatabaseSettings from './DatabaseSettings';
 import AppearanceSettings from './AppearanceSettings';
 import PrivacySettings from './PrivacySettings';
 import AboutSettings from './AboutSettings';
-import SettingsTest from './SettingsTest';
-import AISettings from './AISettings';
+import SettingsTest from './__tests__/SettingsTest';
+import AISettings from './settings/AISettings';
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState('ai');

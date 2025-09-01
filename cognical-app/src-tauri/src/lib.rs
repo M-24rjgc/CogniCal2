@@ -4,6 +4,9 @@ use serde_json::Value as JsonValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod errors;
+use errors::{AppError, AppResult};
+
 // 数据结构定义
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct ConversationMessage {
@@ -77,58 +80,95 @@ fn get_migrations() -> Vec<Migration> {
 // Tauri命令：智能解析任务（简单版本）
 #[tauri::command]
 async fn parse_natural_language(input: String) -> Result<serde_json::Value, String> {
-    // 这里是一个简化的自然语言解析示例
-    // 在实际应用中，这里会集成更复杂的AI模型
-    
-    let input_lower = input.to_lowercase();
-    let mut priority = 1;
-    let mut estimated_duration = 30;
-    
-    // 简单的关键词匹配
-    if input_lower.contains("紧急") || input_lower.contains("重要") {
-        priority = 3;
-    } else if input_lower.contains("一般") {
-        priority = 2;
-    }
-    
-    // 时间估算
-    if input_lower.contains("小时") {
-        if let Some(pos) = input_lower.find("小时") {
-            let before = &input_lower[..pos];
-            if let Some(num_start) = before.rfind(char::is_numeric) {
-                if let Some(num_str) = before.get(num_start..num_start+1) {
-                    if let Ok(hours) = num_str.parse::<i32>() {
-                        estimated_duration = hours * 60;
+    async fn inner(input: String) -> AppResult<serde_json::Value> {
+        // 输入验证
+        if input.trim().is_empty() {
+            return Err(AppError::validation("输入不能为空"));
+        }
+        
+        if input.len() > 1000 {
+            return Err(AppError::validation("输入内容过长，请限制在1000字符以内"));
+        }
+        
+        // 这里是一个简化的自然语言解析示例
+        // 在实际应用中，这里会集成更复杂的AI模型
+        
+        let input_lower = input.to_lowercase();
+        let mut priority = 1;
+        let mut estimated_duration = 30;
+        
+        // 简单的关键词匹配
+        if input_lower.contains("紧急") || input_lower.contains("重要") {
+            priority = 3;
+        } else if input_lower.contains("一般") {
+            priority = 2;
+        }
+        
+        // 时间估算
+        if input_lower.contains("小时") {
+            if let Some(pos) = input_lower.find("小时") {
+                let before = &input_lower[..pos];
+                if let Some(num_start) = before.rfind(char::is_numeric) {
+                    if let Some(num_str) = before.get(num_start..num_start+1) {
+                        if let Ok(hours) = num_str.parse::<i32>() {
+                            if hours > 0 && hours <= 24 {
+                                estimated_duration = hours * 60;
+                            }
+                        }
+                    }
+                }
+            }
+        } else if input_lower.contains("分钟") {
+            if let Some(pos) = input_lower.find("分钟") {
+                let before = &input_lower[..pos];
+                if let Some(num_start) = before.rfind(char::is_numeric) {
+                    if let Some(num_str) = before.get(num_start..num_start+2) {
+                        if let Ok(minutes) = num_str.parse::<i32>() {
+                            if minutes > 0 && minutes <= 1440 { // 最多24小时
+                                estimated_duration = minutes;
+                            }
+                        }
                     }
                 }
             }
         }
-    } else if input_lower.contains("分钟") {
-        if let Some(pos) = input_lower.find("分钟") {
-            let before = &input_lower[..pos];
-            if let Some(num_start) = before.rfind(char::is_numeric) {
-                if let Some(num_str) = before.get(num_start..num_start+2) {
-                    if let Ok(minutes) = num_str.parse::<i32>() {
-                        estimated_duration = minutes;
-                    }
-                }
+        
+        // 能量等级估算（基于任务复杂度）
+        let energy_level = if input_lower.contains("复杂") || input_lower.contains("困难") {
+            3
+        } else if input_lower.contains("简单") || input_lower.contains("容易") {
+            1
+        } else {
+            2
+        };
+        
+        let result = serde_json::json!({
+            "title": input.trim(),
+            "priority": priority,
+            "energy_level": energy_level,
+            "estimated_duration": estimated_duration,
+            "suggestions": {
+                "priority_reason": match priority {
+                    3 => "检测到紧急或重要关键词",
+                    2 => "检测到一般优先级关键词",
+                    _ => "默认低优先级"
+                },
+                "energy_reason": match energy_level {
+                    3 => "检测到复杂任务关键词",
+                    1 => "检测到简单任务关键词",
+                    _ => "默认中等能量需求"
+                },
+                "duration_reason": format!("基于关键词分析估算需要 {} 分钟", estimated_duration)
             }
-        }
+        });
+        
+        Ok(result)
     }
     
-    Ok(serde_json::json!({
-        "title": input.trim(),
-        "priority": priority,
-        "estimated_duration": estimated_duration,
-        "suggestions": {
-            "priority_reason": match priority {
-                3 => "检测到紧急或重要关键词",
-                2 => "检测到一般优先级关键词",
-                _ => "默认优先级"
-            },
-            "duration_reason": format!("估算时长: {} 分钟", estimated_duration)
-        }
-    }))
+    match inner(input).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -173,100 +213,224 @@ pub fn run() {
 // Tauri 命令：作为后端代理将请求转发到 LM Studio，避免 CORS/渲染器网络限制
 #[tauri::command]
 async fn proxy_lmstudio(method: String, path: String, body: Option<JsonValue>) -> Result<JsonValue, String> {
-    let client = Client::new();
-    
-    // 验证URL格式
-    let url = if path.starts_with("http") { 
-        path 
-    } else { 
-        return Err(format!("proxy_lmstudio 需要完整 URL，收到: {}", path));
-    };
-    
-    println!("[proxy_lmstudio] {} {}", method, url);
-    if let Some(ref b) = body {
-        println!("[proxy_lmstudio] Body: {}", serde_json::to_string(b).unwrap_or_else(|_| "<无法序列化>".to_string()));
-    }
+    async fn inner(method: String, path: String, body: Option<JsonValue>) -> AppResult<JsonValue> {
+        let client = Client::new();
+        
+        // 验证URL格式
+        let url = if path.starts_with("http") { 
+            path 
+        } else { 
+            return Err(AppError::validation(format!("proxy_lmstudio 需要完整 URL，收到: {}", path)));
+        };
+        
+        println!("[proxy_lmstudio] {} {}", method, url);
+        if let Some(ref b) = body {
+            println!("[proxy_lmstudio] Body: {}", serde_json::to_string(b).unwrap_or_else(|_| "<无法序列化>".to_string()));
+        }
 
-    let resp = match method.to_uppercase().as_str() {
-        "GET" => {
-            client.get(&url)
-                .timeout(std::time::Duration::from_secs(30))
-                .send()
-                .await
-                .map_err(|e| format!("GET请求失败: {}", e))?
-        },
-        "POST" => {
-            let mut request = client.post(&url)
-                .timeout(std::time::Duration::from_secs(30))
-                .header("Content-Type", "application/json");
+        let resp = match method.to_uppercase().as_str() {
+            "GET" => {
+                client.get(&url)
+                    .timeout(std::time::Duration::from_secs(30))
+                    .send()
+                    .await?
+            },
+            "POST" => {
+                let mut request = client.post(&url)
+                    .timeout(std::time::Duration::from_secs(30))
+                    .header("Content-Type", "application/json");
+                
+                if let Some(b) = body {
+                    request = request.json(&b);
+                }
+                
+                request.send().await?
+            }
+            "OPTIONS" => {
+                // 处理CORS预检请求，直接返回成功响应
+                return Ok(serde_json::json!({
+                    "status": "ok",
+                    "message": "CORS preflight handled"
+                }));
+            }
+            _ => return Err(AppError::validation(format!("不支持的HTTP方法: {}", method)))
+        };
+
+        let status = resp.status();
+        let txt = resp.text().await.map_err(|e| AppError::network(format!("读取响应失败: {}", e)))?;
+        
+        println!("[proxy_lmstudio] Response status: {}", status);
+        
+        if !status.is_success() {
+            let mut error = AppError::AIService {
+                message: format!("LM Studio请求失败: {}", txt),
+                provider: Some("LM Studio".to_string()),
+                error_code: Some(status.as_u16().to_string()),
+            };
             
-            if let Some(b) = body {
-                request = request.json(&b);
+            // 根据状态码提供更具体的错误信息
+            match status.as_u16() {
+                404 => error = AppError::ai_service("LM Studio服务未找到，请检查服务是否启动"),
+                500 => error = AppError::ai_service("LM Studio内部错误，请检查模型是否正确加载"),
+                503 => error = AppError::ai_service("LM Studio服务不可用，请稍后重试"),
+                _ => {}
             }
             
-            request.send().await.map_err(|e| format!("POST请求失败: {}", e))?
+            println!("[proxy_lmstudio] Error: {}", error);
+            return Err(error);
         }
-        "OPTIONS" => {
-            // 处理CORS预检请求，直接返回成功响应
-            return Ok(serde_json::json!({
-                "status": "ok",
-                "message": "CORS preflight handled"
-            }));
-        }
-        _ => return Err(format!("不支持的HTTP方法: {}", method))
-    };
 
-    let status = resp.status();
-    let txt = resp.text().await.map_err(|e| format!("读取响应失败: {}", e))?;
-    
-    println!("[proxy_lmstudio] Response status: {}", status);
-    
-    if !status.is_success() {
-        let error_msg = format!("LM Studio请求失败 [{}]: {}\n\n可能的原因:\n1. LM Studio未运行或未启动服务器\n2. 模型未加载\n3. 端口被占用或防火墙阻止\n4. API地址配置错误", status.as_u16(), txt);
-        println!("[proxy_lmstudio] Error: {}", error_msg);
-        return Err(error_msg);
+        serde_json::from_str(&txt).map_err(|e| AppError::ai_service(format!("解析AI服务响应失败: {}", e)))
     }
-
-    serde_json::from_str(&txt).map_err(|e| format!("解析JSON响应失败: {} - 原始响应: {}", e, txt))
+    
+    match inner(method, path, body).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 // AI数据库相关命令
 #[tauri::command]
 async fn init_ai_database() -> Result<String, String> {
-    println!("[init_ai_database] 初始化AI数据库");
-    // 这里可以添加数据库初始化逻辑
-    Ok("AI数据库初始化成功".to_string())
+    async fn inner() -> AppResult<String> {
+        println!("[init_ai_database] 初始化AI数据库");
+        // TODO: 实际的数据库初始化逻辑
+        Ok("AI数据库初始化成功".to_string())
+    }
+    
+    match inner().await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[tauri::command]
 async fn save_conversation_message(message: ConversationMessage) -> Result<String, String> {
-    println!("[save_conversation_message] 保存对话消息: {:?}", message);
-    // 这里应该实现实际的数据库保存逻辑
-    // 目前返回成功状态
-    Ok("消息保存成功".to_string())
+    async fn inner(message: ConversationMessage) -> AppResult<String> {
+        // 输入验证
+        if message.content.trim().is_empty() {
+            return Err(AppError::validation("消息内容不能为空"));
+        }
+        
+        if message.content.len() > 10000 {
+            return Err(AppError::validation("消息内容过长，请限制在10000字符以内"));
+        }
+        
+        if message.role != "user" && message.role != "assistant" && message.role != "system" {
+            return Err(AppError::validation("无效的消息角色，只支持 user、assistant 或 system"));
+        }
+        
+        println!("[save_conversation_message] 保存对话消息: {:?}", message);
+        // TODO: 实际的数据库保存逻辑
+        Ok("消息保存成功".to_string())
+    }
+    
+    match inner(message).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[tauri::command]
-async fn get_recent_messages(session_id: String, limit: Option<i32>) -> Result<Vec<ConversationMessage>, String> {
-    println!("[get_recent_messages] 获取最近消息: session_id={}, limit={:?}", session_id, limit);
-    // 这里应该实现实际的数据库查询逻辑
-    // 目前返回空数组，但保持正确的数据结构
-    Ok(vec![])
+async fn get_recent_messages(limit: Option<i32>) -> Result<Vec<ConversationMessage>, String> {
+    async fn inner(limit: Option<i32>) -> AppResult<Vec<ConversationMessage>> {
+        let limit = limit.unwrap_or(10);
+        
+        // 输入验证
+        if limit <= 0 {
+            return Err(AppError::validation("消息数量限制必须大于0"));
+        }
+        
+        if limit > 1000 {
+            return Err(AppError::validation("消息数量限制不能超过1000"));
+        }
+        
+        println!("[get_recent_messages] 获取最近 {} 条消息", limit);
+        
+        // 返回模拟数据
+        let messages = vec![
+            ConversationMessage {
+                id: Some("1".to_string()),
+                session_id: "session_1".to_string(),
+                role: "user".to_string(),
+                content: "你好".to_string(),
+                timestamp: chrono::Utc::now().timestamp(),
+                user_context: None,
+            },
+            ConversationMessage {
+                id: Some("2".to_string()),
+                session_id: "session_1".to_string(),
+                role: "assistant".to_string(),
+                content: "你好！有什么可以帮助你的吗？".to_string(),
+                timestamp: chrono::Utc::now().timestamp(),
+                user_context: None,
+            },
+        ];
+        
+        // TODO: 实际的数据库查询逻辑
+        Ok(messages.into_iter().take(limit as usize).collect())
+    }
+    
+    match inner(limit).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[tauri::command]
 async fn clear_session_history(session_id: String) -> Result<String, String> {
-    println!("[clear_session_history] 清除会话历史: session_id={}", session_id);
-    // 这里应该实现实际的数据库清除逻辑
-    Ok("会话历史清除成功".to_string())
+    async fn inner(session_id: String) -> AppResult<String> {
+        // 输入验证
+        if session_id.trim().is_empty() {
+            return Err(AppError::validation("会话ID不能为空"));
+        }
+        
+        if session_id.len() > 100 {
+            return Err(AppError::validation("会话ID过长"));
+        }
+        
+        println!("[clear_session_history] 清除会话历史: session_id={}", session_id);
+        // TODO: 实际的数据库清除逻辑
+        Ok("会话历史清除成功".to_string())
+    }
+    
+    match inner(session_id).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[tauri::command]
 async fn search_conversation_history(query: String, limit: Option<i32>) -> Result<Vec<ConversationMessage>, String> {
-    println!("[search_conversation_history] 搜索对话历史: query={}, limit={:?}", query, limit);
-    // 这里应该实现实际的搜索逻辑
-    // 目前返回空数组
-    Ok(vec![])
+    async fn inner(query: String, limit: Option<i32>) -> AppResult<Vec<ConversationMessage>> {
+        // 输入验证
+        if query.trim().is_empty() {
+            return Err(AppError::validation("搜索查询不能为空"));
+        }
+        
+        if query.len() > 500 {
+            return Err(AppError::validation("搜索查询过长，请限制在500字符以内"));
+        }
+        
+        let limit = limit.unwrap_or(10);
+        
+        if limit <= 0 {
+            return Err(AppError::validation("搜索结果数量限制必须大于0"));
+        }
+        
+        if limit > 100 {
+            return Err(AppError::validation("搜索结果数量限制不能超过100"));
+        }
+        
+        println!("[search_conversation_history] 搜索对话历史: query={}, limit={:?}", query, limit);
+        // TODO: 实际的搜索逻辑
+        Ok(vec![])
+    }
+    
+    match inner(query, limit).await {
+        Ok(result) => Ok(result),
+        Err(err) => Err(err.into()),
+    }
 }
 
 #[tauri::command]

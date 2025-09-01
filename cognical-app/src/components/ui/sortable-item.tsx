@@ -6,7 +6,7 @@ import {
   CSS,
 } from '@dnd-kit/utilities';
 import { Task } from '../../types/Task';
-import TaskItem from '../TaskItem';
+import TaskItem from '../core/TaskItem';
 
 interface SortableItemProps {
   task: Task;

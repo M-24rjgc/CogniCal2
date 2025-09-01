@@ -5,8 +5,8 @@
 
 import React, { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import TagManager, { TagData } from '../components/TagManager';
-import TaskCategories, { Category } from '../components/TaskCategories';
+import TagManager, { TagData } from '../components/search/TagManager';
+import TaskCategories, { Category } from '../components/search/TaskCategories';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Tag, FolderOpen, BarChart3, Lightbulb } from 'lucide-react';

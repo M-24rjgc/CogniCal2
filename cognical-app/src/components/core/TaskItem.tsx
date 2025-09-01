@@ -10,18 +10,20 @@ import {
   MoreHorizontal,
   GripVertical
 } from 'lucide-react';
-import { Button } from './ui/button';
-import { Task } from '../types/Task';
-import { directDeleteConfirm } from '../lib/dialog/DirectDeleteConfirm';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Card, CardContent } from '@/components/ui/card';
+import { Task } from '../../types/Task';
+import { directDeleteConfirm } from '../../lib/dialog/DirectDeleteConfirm';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { Badge } from './ui/badge';
-import { cn } from '../lib/utils';
+} from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '../../lib/utils';
 
 interface TaskItemProps {
   task: Task;
@@ -31,7 +33,7 @@ interface TaskItemProps {
   onEdit: (taskId: number) => void;
   onDelete: (taskId: number) => void;
   onTaskClick: (taskId: number) => void;
-  dragHandleProps?: any;
+  dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
   isDragging?: boolean;
 }
 
@@ -189,13 +191,15 @@ const TaskItem = memo(({
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* 拖拽手柄 */}
-      <div className={cn(
-        "mr-2 transition-opacity duration-200",
-        (isHovered || isSelected || isDragging) ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-      )}>
+      <div 
+        className={cn(
+          "mr-2 transition-opacity duration-200",
+          (isHovered || isSelected || isDragging) ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+        )}
+        {...(dragHandleProps || {})}
+      >
         <GripVertical 
           className="w-4 h-4 text-gray-400 hover:text-gray-600 cursor-grab active:cursor-grabbing transition-colors" 
-          {...(dragHandleProps || {})}
         />
       </div>
 

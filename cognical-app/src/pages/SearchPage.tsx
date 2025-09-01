@@ -4,8 +4,8 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import AdvancedTaskSearch from '../components/AdvancedTaskSearch';
-import TaskSearchResults from '../components/TaskSearchResults';
+import AdvancedTaskSearch from '../components/search/AdvancedTaskSearch';
+import TaskSearchResults from '../components/search/TaskSearchResults';
 import { TaskFilters } from '../hooks/useSmartTaskFilter';
 import { Task } from '../types/Task';
 import { useTaskStore } from '../store/useTaskStore';

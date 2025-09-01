@@ -4,11 +4,11 @@
  */
 
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { useTaskStats } from '../hooks/useTaskStats';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { useTaskStats } from '../../hooks/useTaskStats';
 import {
   BarChart3,
   PieChart,
@@ -30,6 +30,15 @@ import {
 
 interface TaskStatisticsProps {
   className?: string;
+}
+
+interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  achieved: boolean;
+  progress: number;
 }
 
 export default function TaskStatistics({ className }: TaskStatisticsProps) {
@@ -161,7 +170,7 @@ export default function TaskStatistics({ className }: TaskStatisticsProps) {
   };
 
   // 成就进度条
-  const AchievementProgress = ({ achievement }: { achievement: any }) => (
+  const AchievementProgress = ({ achievement }: { achievement: Achievement }) => (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
@@ -266,7 +275,7 @@ export default function TaskStatistics({ className }: TaskStatisticsProps) {
       </div>
 
       {/* 主要内容标签页 */}
-      <Tabs value={selectedView} onValueChange={(value: any) => setSelectedView(value)}>
+      <Tabs value={selectedView} onValueChange={(value) => setSelectedView(value as 'overview' | 'details' | 'achievements')}>
         <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="overview">概览</TabsTrigger>
           <TabsTrigger value="details">详细分析</TabsTrigger>

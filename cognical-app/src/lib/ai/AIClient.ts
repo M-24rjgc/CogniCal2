@@ -93,11 +93,18 @@ export class RealAIClient {
           });
           
           // 确保传递完整的URL给proxy_lmstudio
-          const requestPromise = invoke("proxy_lmstudio", {
-            method: "POST",
-            path: fullUrl, // 这里已经是完整的URL
-            body,
-          });
+          const requestPromise = errorHandlerService.handleTauriCommand(
+            () => invoke("proxy_lmstudio", {
+              method: "POST",
+              path: fullUrl, // 这里已经是完整的URL
+              body,
+            }),
+            {
+              fallback: () => null,
+              retryCount: 2,
+              retryDelay: 1000
+            }
+          );
           
           // 如果有 abortSignal，监听取消事件
           if (abortSignal) {

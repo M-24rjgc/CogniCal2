@@ -12,6 +12,14 @@ export default defineConfig(() => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  
+  // 定义全局变量以支持Node.js模块在浏览器中运行
+  define: {
+    global: 'globalThis',
+    'process.env': {},
+    'process.platform': '"browser"',
+    'process.version': '"v18.0.0"',
+  },
 
   // 构建优化配置
   build: {
@@ -121,7 +129,7 @@ export default defineConfig(() => ({
       'clsx',
       'tailwind-merge'
     ],
-    exclude: ['@tauri-apps/api']
+    exclude: ['@tauri-apps/api', 'winston', 'winston-transport']
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

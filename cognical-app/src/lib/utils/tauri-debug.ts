@@ -1,6 +1,7 @@
 /**
  * Tauri调试工具
  */
+import { ErrorHandlerService } from '../../services/ErrorHandlerService';
 
 // 检查Tauri全局对象
 export function checkTauriGlobals() {
@@ -30,10 +31,23 @@ export async function testTauriAPI() {
     console.log('✅ Tauri API 导入成功');
     
     // 尝试调用命令
-    const result = await invoke('parse_natural_language', { input: 'test' });
-    console.log('✅ Tauri 命令调用成功:', result);
+    const result = await ErrorHandlerService.handleTauriCommand(
+      () => invoke('parse_natural_language', { input: 'test' }),
+      {
+        showNotification: false,
+        logError: true,
+        retryCount: 1,
+        retryDelay: 100
+      }
+    );
     
-    return true;
+    if (result !== null) {
+      console.log('✅ Tauri 命令调用成功:', result);
+      return true;
+    } else {
+      console.log('❌ Tauri 命令调用失败');
+      return false;
+    }
   } catch (error) {
     console.log('❌ Tauri API 测试失败:', error);
     return false;

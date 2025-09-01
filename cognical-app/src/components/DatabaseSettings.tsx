@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Database, Save, Trash2, RefreshCw, Download, Upload, AlertCircle } from 'lucide-react';
 import { databaseService } from '../lib/db/DatabaseService';
 import { canUseSQLite } from '../lib/db/initDatabase';
 import { useTaskStore } from '../store/useTaskStore';
-import { toast } from './ui/use-toast';
+import { toast } from '@/components/ui/use-toast';
 import { useConfig } from '../hooks/useConfig';
 import { showConfirmDialog } from '../lib/dialog/ConfirmationDialog';
 

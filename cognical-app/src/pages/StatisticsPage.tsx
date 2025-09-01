@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import TaskStatistics from '../components/TaskStatistics';
+import TaskStatistics from '../components/analytics/TaskStatistics';
 
 export default function StatisticsPage() {
   return (

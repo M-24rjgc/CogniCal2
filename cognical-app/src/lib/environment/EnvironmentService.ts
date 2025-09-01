@@ -2,6 +2,7 @@
  * 环境检测服务
  * 统一管理所有的环境检测逻辑，确保在整个应用中保持一致性
  */
+import { ErrorHandlerService } from '../../services/ErrorHandlerService';
 
 export interface EnvironmentInfo {
   isTauri: boolean;
@@ -53,8 +54,18 @@ export class EnvironmentService {
   async detectTauriEnvironmentAsync(): Promise<boolean> {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('parse_natural_language', { input: 'test' });
-      if (this._environmentInfo) {
+      
+      const result = await ErrorHandlerService.handleTauriCommand(
+        () => invoke('parse_natural_language', { input: 'test' }),
+        {
+          showNotification: false,
+          logError: true,
+          retryCount: 1,
+          retryDelay: 100
+        }
+      );
+      
+      if (result !== null && this._environmentInfo) {
         this._environmentInfo = {
           ...this._environmentInfo,
           isTauri: true,
@@ -67,7 +78,7 @@ export class EnvironmentService {
           }
         };
       }
-      return true;
+      return result !== null;
     } catch {
       return false;
     }

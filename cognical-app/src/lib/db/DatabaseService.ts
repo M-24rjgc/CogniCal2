@@ -1,6 +1,7 @@
 import Database from "@tauri-apps/plugin-sql";
 import { Task } from "../../types/Task";
 import { environmentService } from "../environment/EnvironmentService";
+import { createComponentLogger } from "../logging";
 
 /**
  * 数据库服务类 - 负责处理所有与SQLite数据库的交互
@@ -11,6 +12,7 @@ export class DatabaseService {
   private initialized = false;
   private queryCache: Map<string, { data: any; timestamp: number }> = new Map();
   private readonly CACHE_TTL = 60000; // 缓存有效期1分钟
+  private logger = createComponentLogger('DatabaseService');
 
   private constructor() {}
 
@@ -73,11 +75,11 @@ export class DatabaseService {
     if (this.initialized) return;
 
     try {
-      console.log("正在初始化数据库...");
+      this.logger.info("正在初始化数据库", { action: 'initialize' });
 
       // 检查是否在Tauri环境中
       if (!environmentService.canUseSQLite()) {
-        console.log("当前运行在浏览器环境中，跳过SQLite初始化");
+        this.logger.info("当前运行在浏览器环境中，跳过SQLite初始化", { action: 'initialize' });
         this.initialized = true;
         return;
       }
@@ -122,9 +124,9 @@ export class DatabaseService {
       `);
 
       this.initialized = true;
-      console.log("数据库初始化成功");
+      this.logger.info("数据库初始化成功", { action: 'initialize' });
     } catch (error) {
-      console.error("数据库初始化失败:", error);
+      this.logger.error("数据库初始化失败", error, { action: 'initialize' });
       throw error;
     }
   }
@@ -158,7 +160,7 @@ export class DatabaseService {
             actualTime INTEGER
           )
         `);
-        console.log("✅ 任务表创建成功");
+        this.logger.info("任务表创建成功", { action: 'ensureTasksTableStructure' });
       } else {
         // 表存在，检查列结构
         const columns = await this.db!.select<Array<{ name: string; type: string }>>(`PRAGMA table_info(tasks)`);
@@ -169,7 +171,7 @@ export class DatabaseService {
         const missingColumns = requiredColumns.filter(col => !columnNames.includes(col));
 
         if (missingColumns.length > 0) {
-          console.log(`检测到缺少列: ${missingColumns.join(', ')}, 重建表结构...`);
+          this.logger.info(`检测到缺少列: ${missingColumns.join(', ')}, 重建表结构...`, { action: 'ensureTasksTableStructure', metadata: { missingColumns } });
           
           // 备份现有数据
           const existingTasks = await this.db!.select<Array<any>>(`SELECT * FROM tasks`);
@@ -221,13 +223,13 @@ export class DatabaseService {
             ]);
           }
           
-          console.log(`✅ 表结构更新完成，恢复了 ${existingTasks.length} 条记录`);
+          this.logger.info(`表结构更新完成，恢复了 ${existingTasks.length} 条记录`, { action: 'ensureTasksTableStructure', metadata: { recordCount: existingTasks.length } });
         } else {
-          console.log("✅ 任务表结构正确");
+          this.logger.info("任务表结构正确", { action: 'ensureTasksTableStructure' });
         }
       }
     } catch (error) {
-      console.error("检查任务表结构失败:", error);
+      this.logger.error("检查任务表结构失败", error, { action: 'ensureTasksTableStructure' });
       throw error;
     }
   }
@@ -237,13 +239,13 @@ export class DatabaseService {
    */
   public async migrateFromLocalStorage(): Promise<void> {
     try {
-      console.log("开始从localStorage迁移数据...");
+      this.logger.info("开始从localStorage迁移数据", { action: 'migrateFromLocalStorage' });
 
       // 迁移任务数据
       const tasksJson = localStorage.getItem("tasks");
       if (tasksJson) {
         const tasks = JSON.parse(tasksJson) as Task[];
-        console.log(`发现 ${tasks.length} 个任务需要迁移`);
+        this.logger.info(`发现 ${tasks.length} 个任务需要迁移`, { action: 'migrateFromLocalStorage', metadata: { taskCount: tasks.length } });
         
         let migratedCount = 0;
         for (const task of tasks) {
@@ -259,14 +261,14 @@ export class DatabaseService {
             
             await this.saveTask(taskToMigrate);
             migratedCount++;
-            console.log(`✅ 成功迁移任务: ${task.title}`);
+            this.logger.info(`成功迁移任务: ${task.title}`, { action: 'migrateFromLocalStorage', metadata: { taskTitle: task.title } });
           } catch (error) {
-            console.error(`❌ 迁移任务失败: ${task.title}`, error);
+            this.logger.error(`迁移任务失败: ${task.title}`, error, { action: 'migrateFromLocalStorage', metadata: { taskTitle: task.title } });
           }
         }
-        console.log(`成功迁移 ${migratedCount}/${tasks.length} 个任务`);
+        this.logger.info(`成功迁移 ${migratedCount}/${tasks.length} 个任务`, { action: 'migrateFromLocalStorage', metadata: { migratedCount, totalCount: tasks.length } });
       } else {
-        console.log("未发现localStorage中的任务数据");
+        this.logger.info("未发现localStorage中的任务数据", { action: 'migrateFromLocalStorage' });
       }
 
       // 迁移设置数据
@@ -283,16 +285,16 @@ export class DatabaseService {
         if (value) {
           try {
             await this.saveSetting(key, value);
-            console.log(`✅ 成功迁移设置: ${key}`);
+            this.logger.info(`成功迁移设置: ${key}`, { action: 'migrateFromLocalStorage', metadata: { settingKey: key } });
           } catch (error) {
-            console.error(`❌ 迁移设置失败: ${key}`, error);
+            this.logger.error(`迁移设置失败: ${key}`, error, { action: 'migrateFromLocalStorage', metadata: { settingKey: key } });
           }
         }
       }
 
-      console.log("数据迁移完成");
+      this.logger.info("数据迁移完成", { action: 'migrateFromLocalStorage' });
     } catch (error) {
-      console.error("数据迁移失败:", error);
+      this.logger.error("数据迁移失败", error, { action: 'migrateFromLocalStorage' });
       throw error;
     }
   }
@@ -355,7 +357,7 @@ export class DatabaseService {
               task.id,
             ]
           );
-          console.log("更新任务结果:", updateResult);
+          this.logger.info("更新任务结果", { action: 'saveTask', taskId: task.id.toString(), metadata: { updateResult } });
           result = task.id;
         } else {
           // 不存在则按传入的 ID 插入（支持外部生成的ID，如 Date.now()）
@@ -382,7 +384,7 @@ export class DatabaseService {
               task.actualTime || null,
             ]
           );
-          console.log("显式ID插入任务结果:", insertResult);
+          this.logger.info("显式ID插入任务结果", { action: 'saveTask', taskId: task.id.toString(), metadata: { insertResult } });
           result = task.id;
         }
       } else {
@@ -409,7 +411,7 @@ export class DatabaseService {
             task.actualTime || null,
           ]
         );
-        console.log("自增ID插入任务结果:", insertResult);
+        this.logger.info("自增ID插入任务结果", { action: 'saveTask', metadata: { insertResult } });
         result = insertResult.lastInsertId as number;
       }
 
@@ -418,7 +420,7 @@ export class DatabaseService {
 
       return result;
     } catch (error) {
-      console.error("保存任务失败:", error);
+      this.logger.error("保存任务失败", error, { action: 'saveTask', taskId: task.id?.toString() });
       throw error;
     }
   }
@@ -443,7 +445,7 @@ export class DatabaseService {
       const countResult = await this.db!.select<Array<{ count: number }>>(
         "SELECT COUNT(*) as count FROM tasks"
       );
-      console.log("数据库中任务总数:", countResult[0]?.count || 0);
+      this.logger.info("数据库中任务总数", { action: 'getAllTasks', metadata: { count: countResult[0]?.count || 0 } });
 
       const result = await this.db!.select<Task[]>(`
         SELECT * FROM tasks ORDER BY 
@@ -457,7 +459,7 @@ export class DatabaseService {
           CASE WHEN dueDate IS NOT NULL THEN dueDate ELSE '9999-12-31' END
       `);
 
-      console.log("查询到的原始任务数据:", result);
+      this.logger.debug("查询到的原始任务数据", { action: 'getAllTasks', metadata: { resultCount: result.length } });
 
       // 处理JSON字段
       const tasks = result.map((task: any) => ({
@@ -469,11 +471,11 @@ export class DatabaseService {
           : [],
       }));
 
-      console.log("处理后的任务数据:", tasks);
+      this.logger.debug("处理后的任务数据", { action: 'getAllTasks', metadata: { taskCount: tasks.length } });
 
       return tasks;
     } catch (error) {
-      console.error("获取任务失败:", error);
+      this.logger.error("获取任务失败", error, { action: 'getAllTasks' });
       return [];
     }
   }
@@ -495,17 +497,17 @@ export class DatabaseService {
     }
 
     try {
-      console.log(`正在查询任务 ID: ${id}`);
+      this.logger.info(`正在查询任务 ID: ${id}`, { action: 'getTaskById', taskId: id.toString() });
       
       const result = await this.db!.select<Task[]>(
         "SELECT * FROM tasks WHERE id = ?",
         [id]
       );
 
-      console.log(`查询任务 ${id} 的结果:`, result);
+      this.logger.debug(`查询任务 ${id} 的结果`, { action: 'getTaskById', taskId: id.toString(), metadata: { found: result.length > 0 } });
 
       if (result.length === 0) {
-        console.log(`任务 ${id} 未找到`);
+        this.logger.warn(`任务 ${id} 未找到`, { action: 'getTaskById', taskId: id.toString() });
         return null;
       }
 
@@ -519,10 +521,10 @@ export class DatabaseService {
           : [],
       };
 
-      console.log(`成功获取任务 ${id}:`, processedTask);
+      this.logger.info(`成功获取任务 ${id}`, { action: 'getTaskById', taskId: id.toString(), metadata: { taskTitle: processedTask.title } });
       return processedTask;
     } catch (error) {
-      console.error(`获取任务 ${id} 失败:`, error);
+      this.logger.error(`获取任务 ${id} 失败`, error, { action: 'getTaskById', taskId: id.toString() });
       return null;
     }
   }
@@ -552,7 +554,7 @@ export class DatabaseService {
 
       return true;
     } catch (error) {
-      console.error(`删除任务 ${id} 失败:`, error);
+      this.logger.error(`删除任务 ${id} 失败`, error, { action: 'deleteTask', taskId: id.toString() });
       return false;
     }
   }
@@ -578,7 +580,7 @@ export class DatabaseService {
         [key, value]
       );
     } catch (error) {
-      console.error(`保存设置 ${key} 失败:`, error);
+      this.logger.error(`保存设置 ${key} 失败`, error, { action: 'saveSetting', metadata: { settingKey: key } });
       throw error;
     }
   }
@@ -604,7 +606,7 @@ export class DatabaseService {
 
       return result.length > 0 ? result[0].value : null;
     } catch (error) {
-      console.error(`获取设置 ${key} 失败:`, error);
+      this.logger.error(`获取设置 ${key} 失败`, error, { action: 'getSetting', metadata: { settingKey: key } });
       return null;
     }
   }
@@ -636,7 +638,7 @@ export class DatabaseService {
         ]
       );
     } catch (error) {
-      console.error("保存通知失败:", error);
+      this.logger.error("保存通知失败", error, { action: 'saveNotification', metadata: { notificationId: notification.id } });
       throw error;
     }
   }
@@ -660,7 +662,7 @@ export class DatabaseService {
         isScheduled: notification.isScheduled === 1,
       }));
     } catch (error) {
-      console.error("获取通知失败:", error);
+      this.logger.error("获取通知失败", error, { action: 'getAllNotifications' });
       return [];
     }
   }
@@ -677,7 +679,7 @@ export class DatabaseService {
       await this.db!.execute("DELETE FROM notifications WHERE id = ?", [id]);
       return true;
     } catch (error) {
-      console.error(`删除通知 ${id} 失败:`, error);
+      this.logger.error(`删除通知 ${id} 失败`, error, { action: 'deleteNotification', metadata: { notificationId: id } });
       return false;
     }
   }
@@ -768,7 +770,7 @@ export class DatabaseService {
         );
       }
     } catch (error) {
-      console.error(`更新统计数据失败:`, error);
+      this.logger.error("更新统计数据失败", error, { action: 'updateStatistics', metadata: { date } });
       throw error;
     }
   }
@@ -812,7 +814,7 @@ export class DatabaseService {
         [startDate, endDate]
       );
     } catch (error) {
-      console.error("获取统计数据失败:", error);
+      this.logger.error("获取统计数据失败", error, { action: 'getStatistics', metadata: { startDate, endDate } });
       return [];
     }
   }

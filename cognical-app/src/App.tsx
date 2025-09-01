@@ -1,33 +1,33 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Calendar, CheckSquare, BarChart3, Settings, Brain, List, Database, HelpCircle, Menu, X, Search, Tag, TrendingUp } from 'lucide-react';
-import { cn } from './lib/utils';
-import { useTaskStore } from './store/useTaskStore';
-import { UserGuide, QuickStartTip } from './components/UserGuide';
-import { ShortcutHelp } from './components/ShortcutHelp';
-import { useKeyboardShortcuts, getDefaultShortcuts } from './hooks/useKeyboardShortcuts';
-import { useResponsive } from './hooks/useResponsive';
-import { Button } from './components/ui/button';
-import ErrorBoundary from './components/ErrorBoundary';
+import { cn } from '@/lib/utils';
+import { useTaskStore } from '@/store/useTaskStore';
+import { UserGuide, QuickStartTip } from '@/components/common/UserGuide';
+import { ShortcutHelp } from '@/components/common/ShortcutHelp';
+import { useKeyboardShortcuts, getDefaultShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { useResponsive } from '@/hooks/useResponsive';
+import { Button } from '@/components/ui/button';
+import ErrorBoundary from '@/components/common/ErrorBoundary';
 
 // 在开发环境中导入调试工具
 if (import.meta.env.DEV) {
-  import('./debug/TaskChartDebug');
-  import('./debug/TaskChartTest');
+  import('@/debug/TaskChartDebug');
+  import('@/debug/TaskChartTest');
 }
 
 // 懒加载组件
-const Dashboard = lazy(() => import('./components/Dashboard'));
-const CalendarView = lazy(() => import('./components/CalendarView'));
-const TaskDetail = lazy(() => import('./components/TaskDetail'));
-const IntegratedTaskManager = lazy(() => import('./components/IntegratedTaskManager.tsx'));
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
-const SettingsPage = lazy(() => import('./components/Settings'));
-const AIAssistant = lazy(() => import('./components/AIAssistant'));
-const DatabaseTest = lazy(() => import('./components/DatabaseTest'));
-const TestRunner = lazy(() => import('./components/TestRunner'));
+const Dashboard = lazy(() => import('@/components/Dashboard'));
+const CalendarView = lazy(() => import('@/components/CalendarView'));
+const TaskDetail = lazy(() => import('@/components/TaskDetail'));
+const IntegratedTaskManager = lazy(() => import('@/components/IntegratedTaskManager.tsx'));
+const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'));
+const SettingsPage = lazy(() => import('@/components/Settings'));
+const AIAssistant = lazy(() => import('@/components/ai/AIAssistant'));
+const DatabaseTest = lazy(() => import('@/components/__tests__/DatabaseTest'));
+const TestRunner = lazy(() => import('@/components/__tests__/TestRunner'));
 
-// 导入优化的加载组件
-import LoadingSpinner from './components/LoadingSpinner';
+// 加载指示器组件
+import LoadingSpinner from '@/components/common/LoadingSpinner';
 
 type Page = 'dashboard' | 'calendar' | 'task-manager' | 'data-analytics' | 'ai-assistant' | 'settings' | 'tasks' | 'db-test' | 'test-runner';
 

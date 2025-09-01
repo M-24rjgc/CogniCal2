@@ -15,13 +15,13 @@ import {
   X,
   GripVertical
 } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTaskStore } from '../store/useTaskStore';
 import { Task } from '../types/Task';
-import TaskItem from './TaskItem';
+import TaskItem from './core/TaskItem';
 import { showConfirmDialog } from '../lib/dialog/ConfirmationDialog';
 import {
   DndContext,
@@ -40,7 +40,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { SortableItem } from './ui/sortable-item';
+import { SortableItem } from '@/components/ui/sortable-item';
 
 interface TaskListProps {
   onTaskSelect: (taskId: number) => void;

@@ -1,7 +1,10 @@
+import { createComponentLogger } from './logging';
+
 // 本地存储管理
 export class LocalStorage {
   private static readonly TASKS_KEY = 'cognical_tasks';
   private static readonly SETTINGS_KEY = 'cognical_settings';
+  private static logger = createComponentLogger('LocalStorage');
 
   // 保存任务数据
   static saveTasks(tasks: any[]) {
@@ -9,7 +12,7 @@ export class LocalStorage {
       localStorage.setItem(this.TASKS_KEY, JSON.stringify(tasks));
       return true;
     } catch (error) {
-      console.error('保存任务失败:', error);
+      this.logger.error('保存任务失败', { error });
       return false;
     }
   }
@@ -20,7 +23,7 @@ export class LocalStorage {
       const data = localStorage.getItem(this.TASKS_KEY);
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error('加载任务失败:', error);
+      this.logger.error('加载任务失败', { error });
       return [];
     }
   }
@@ -31,7 +34,7 @@ export class LocalStorage {
       localStorage.setItem(this.SETTINGS_KEY, JSON.stringify(settings));
       return true;
     } catch (error) {
-      console.error('保存设置失败:', error);
+      this.logger.error('保存设置失败', { error });
       return false;
     }
   }
@@ -47,7 +50,7 @@ export class LocalStorage {
         language: 'zh-CN'
       };
     } catch (error) {
-      console.error('加载设置失败:', error);
+      this.logger.error('加载设置失败', { error });
       return {
         theme: 'light',
         notifications: true,
@@ -64,7 +67,7 @@ export class LocalStorage {
       localStorage.removeItem(this.SETTINGS_KEY);
       return true;
     } catch (error) {
-      console.error('清除数据失败:', error);
+      this.logger.error('清除数据失败', { error });
       return false;
     }
   }

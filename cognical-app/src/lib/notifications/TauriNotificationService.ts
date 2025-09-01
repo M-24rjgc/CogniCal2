@@ -1,3 +1,6 @@
+import { createComponentLogger } from '../logging';
+import { errorHandlerService } from '../services/ErrorHandlerService';
+
 export interface NotificationConfig {
   enabled: boolean;
   soundEnabled: boolean;
@@ -36,6 +39,7 @@ export class TauriNotificationService {
   private checkInterval: NodeJS.Timeout | null = null;
   private permissionGranted: boolean = false;
   private static instance: TauriNotificationService;
+  private logger = createComponentLogger('TauriNotificationService');
 
   constructor(config: NotificationConfig) {
     this.config = config;
@@ -55,8 +59,13 @@ export class TauriNotificationService {
     try {
       // 尝试导入和调用 Tauri API
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('parse_natural_language', { input: 'test' });
-      return true;
+      
+      const result = await errorHandlerService.executeWithErrorHandling(
+        () => invoke('parse_natural_language', { input: 'test' }),
+        'checkTauriEnvironment'
+      );
+      
+      return result !== null;
     } catch (error) {
       return false;
     }
@@ -88,9 +97,9 @@ export class TauriNotificationService {
         }
       }
       
-      console.log('通知权限状态:', this.permissionGranted ? '已授权' : '未授权');
+      this.logger.info('通知权限状态', { metadata: { granted: this.permissionGranted } });
     } catch (error) {
-      console.error('初始化通知权限失败:', error);
+      this.logger.error('初始化通知权限失败', error, { action: 'initializePermissions' });
       this.permissionGranted = false;
     }
   }
@@ -122,7 +131,7 @@ export class TauriNotificationService {
       }
       return false;
     } catch (error) {
-      console.error('请求通知权限失败:', error);
+      this.logger.error('请求通知权限失败', error, { action: 'requestPermission' });
       return false;
     }
   }
@@ -140,7 +149,7 @@ export class TauriNotificationService {
         return 'Notification' in window && Notification.permission === 'granted';
       }
     } catch (error) {
-      console.error('检查通知权限失败:', error);
+      this.logger.error('检查通知权限失败', error, { action: 'isPermissionGranted' });
       return false;
     }
   }
@@ -191,7 +200,7 @@ export class TauriNotificationService {
     priority: 'low' | 'medium' | 'high' = 'medium'
   ): Promise<boolean> {
     if (!this.permissionGranted || !this.config.enabled) {
-      console.warn('通知权限未授权或通知已禁用');
+      this.logger.warn('通知权限未授权或通知已禁用');
       return false;
     }
 
@@ -225,10 +234,10 @@ export class TauriNotificationService {
         this.playNotificationSound(priority);
       }
 
-      console.log('通知发送成功:', title);
+      this.logger.info('通知发送成功', { metadata: { title } });
       return true;
     } catch (error) {
-      console.error('发送通知失败:', error);
+      this.logger.error('发送通知失败', error, { metadata: { title } });
       return false;
     }
   }
@@ -282,7 +291,7 @@ export class TauriNotificationService {
       this.scheduledNotifications.delete(id);
     });
     
-    console.log(`已取消任务 ${taskId} 的 ${toRemove.length} 个通知`);
+    this.logger.info('已取消任务通知', { taskId: taskId.toString(), metadata: { count: toRemove.length } });
   }
 
   /**
@@ -329,7 +338,7 @@ export class TauriNotificationService {
       this.permissionGranted = await this.isPermissionGranted();
       return this.permissionGranted;
     } catch (error) {
-      console.error('检查通知权限失败:', error);
+      this.logger.error('检查通知权限失败', error, { action: 'checkPermissionStatus' });
       return false;
     }
   }
@@ -463,7 +472,7 @@ export class TauriNotificationService {
       oscillator.stop(audioContext.currentTime + 0.3);
       
     } catch (error) {
-      console.warn('无法播放提示音:', error);
+      this.logger.warn('无法播放提示音', { metadata: { error } });
     }
   }
 }

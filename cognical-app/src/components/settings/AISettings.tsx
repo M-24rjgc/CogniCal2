@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Label } from './ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Badge } from './ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Badge } from '../ui/badge';
 import { Brain, Settings, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import { 
   AISettings as AISettingsType, 
@@ -13,13 +13,16 @@ import {
   testAIConnection,
   saveAISettings,
   loadAISettings
-} from '../lib/ai/AIClient';
-import { environmentService } from '../lib/environment/EnvironmentService';
+} from '../../lib/ai/AIClient';
+import { environmentService } from '../../lib/environment/EnvironmentService';
 
-interface AISettingsProps {}
+interface AISettingsProps {
+  className?: string;
+  onSettingsChange?: (settings: AISettingsType) => void;
+}
 
 // AI设置组件 - 按照.kiro规格文档实现强制配置模式
-const AISettings: React.FC<AISettingsProps> = () => {
+const AISettings: React.FC<AISettingsProps> = ({ onSettingsChange }) => {
   const [settings, setSettings] = useState<AISettingsType>(defaultAISettings);
   const [isValid, setIsValid] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
@@ -32,29 +35,41 @@ const AISettings: React.FC<AISettingsProps> = () => {
     setIsValid(isAIConfigured(savedSettings));
   }, []);
 
+  // 当设置变化时通知父组件
+  useEffect(() => {
+    if (onSettingsChange) {
+      onSettingsChange(settings);
+    }
+  }, [settings, onSettingsChange]);
+
   // 处理提供商变更
   const handleProviderChange = (provider: string) => {
+    let newSettings: AISettingsType;
     if (provider === 'none') {
-      setSettings({ provider: 'none', config: null });
+      newSettings = { provider: 'none', config: null };
     } else if (provider === 'openai') {
-      setSettings({ 
+      newSettings = { 
         provider: 'openai', 
         config: { 
           apiUrl: 'https://api.openai.com/v1', 
           apiKey: '', 
           model: 'gpt-4o' 
         } 
-      });
+      };
     } else if (provider === 'lmstudio') {
-      setSettings({ 
+      newSettings = { 
         provider: 'lmstudio', 
         config: { 
           apiUrl: 'http://localhost:1234/v1', 
           apiKey: '', 
           model: '' 
         } 
-      });
+      };
+    } else {
+      return; // 无效的provider
     }
+    
+    setSettings(newSettings);
     setConnectionStatus('idle');
     setErrorMessage('');
   };
@@ -95,9 +110,10 @@ const AISettings: React.FC<AISettingsProps> = () => {
       setTimeout(() => {
         setConnectionStatus('idle');
       }, 3000);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setConnectionStatus('error');
-      setErrorMessage(error.message || '配置测试失败');
+      const errorMessage = error instanceof Error ? error.message : '配置测试失败';
+      setErrorMessage(errorMessage);
     }
   };
 

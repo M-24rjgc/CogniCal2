@@ -3,6 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 // import { Store } from '@tauri-apps/plugin-store';
 // 暂时注释掉 Store 导入，使用 localStorage 作为备选方案
 import { canUseTauri } from '../utils';
+import { createComponentLogger } from '../logging';
+import { errorHandlerService } from '../services/ErrorHandlerService';
 
 // 应用配置接口
 export interface AppConfig {
@@ -56,6 +58,7 @@ class ConfigService {
   private readonly CONFIG_KEY = 'app_config';
   private isInitialized = false;
   private initPromise: Promise<void> | null = null;
+  private logger = createComponentLogger('ConfigService');
   
   constructor() {
     this.initPromise = this.init();
@@ -118,7 +121,7 @@ class ConfigService {
         this.config = this.validateConfig(parsedConfig);
       }
     } catch (e) {
-      console.error('从localStorage加载配置失败:', e);
+      this.logger.error('从localStorage加载配置失败', { error: e });
       // 使用默认配置
       this.config = { ...defaultConfig };
     }
@@ -322,12 +325,14 @@ class ConfigService {
   private async setAutoLaunch(enabled: boolean): Promise<void> {
     if (!canUseTauri()) return;
     
-    try {
-      await invoke('plugin:autostart|enable', { enabled });
-    } catch (error) {
-      console.error('设置开机自启动失败:', error);
-      throw error;
-    }
+    return await errorHandlerService.handleTauriCommand(
+      () => invoke('plugin:autostart|enable', { enabled }),
+      {
+        fallback: () => undefined,
+        retryCount: 2,
+        retryDelay: 500
+      }
+    );
   }
 }
 

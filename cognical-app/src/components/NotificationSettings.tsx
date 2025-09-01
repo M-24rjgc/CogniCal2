@@ -44,7 +44,7 @@ export default function NotificationSettings() {
   }, [notificationConfig]);
 
   // 处理配置更改
-  const handleConfigChange = (key: keyof NotificationConfig, value: any) => {
+  const handleConfigChange = (key: keyof NotificationConfig, value: boolean | number[] | { start: string; end: string } | { high: boolean; medium: boolean; low: boolean }) => {
     const newConfig = { ...localConfig, [key]: value };
     setLocalConfig(newConfig);
     setHasChanges(true);
@@ -54,7 +54,7 @@ export default function NotificationSettings() {
   const handleNestedConfigChange = (
     parentKey: keyof NotificationConfig, 
     childKey: string, 
-    value: any
+    value: boolean | number[] | string
   ) => {
     const newConfig = {
       ...localConfig,

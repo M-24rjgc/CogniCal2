@@ -310,6 +310,56 @@ export class ErrorHandlerService {
       fallbackAvailable: false
     });
   }
+
+  /**
+   * 实例方法：处理Tauri命令错误的包装器（支持fallback和transform）
+   */
+  async handleTauriCommand<T>(
+    command: () => Promise<T>,
+    options?: {
+      fallback?: () => T | Promise<T>;
+      showNotification?: boolean;
+      logError?: boolean;
+      retryCount?: number;
+      retryDelay?: number;
+      transform?: (result: any) => T;
+    }
+  ): Promise<T> {
+    const { 
+      fallback,
+      showNotification = true, 
+      logError = true, 
+      retryCount = 0, 
+      retryDelay = 1000,
+      transform
+    } = options || {};
+
+    try {
+      const result = await this.executeWithErrorHandling(
+        command,
+        'tauri_command',
+        {
+          enableFallback: false, // 我们自己处理fallback
+          onUserNotify: showNotification ? undefined : () => {} // 禁用通知如果需要
+        }
+      );
+      
+      return transform ? transform(result) : result;
+    } catch (error) {
+      if (fallback) {
+        try {
+          const fallbackResult = await fallback();
+          return transform ? transform(fallbackResult) : fallbackResult;
+        } catch (fallbackError) {
+          if (logError) {
+            console.error('Fallback also failed:', fallbackError);
+          }
+          throw fallbackError;
+        }
+      }
+      throw error;
+    }
+  }
 }
 
 // 导出单例实例

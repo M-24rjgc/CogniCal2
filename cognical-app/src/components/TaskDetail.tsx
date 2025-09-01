@@ -31,7 +31,7 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   // 验证规则
-  const validateField = (fieldName: string, value: any): string => {
+  const validateField = (fieldName: string, value: string | number | boolean | Date | null | undefined): string => {
     switch (fieldName) {
       case 'title':
         if (!value || typeof value !== 'string' || value.trim().length === 0) {
@@ -116,7 +116,7 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
   };
 
   // 实时验证单个字段
-  const validateAndUpdateField = (fieldName: string, value: any) => {
+  const validateAndUpdateField = (fieldName: string, value: string | number | boolean | Date | null | undefined) => {
     const error = validateField(fieldName, value);
     
     setValidationErrors(prev => ({

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { ErrorHandlerService } from '../services/ErrorHandlerService';
 
 // 检查是否在Tauri环境中
 const isTauri = typeof window !== 'undefined' && (window as any).__TAURI__;
@@ -30,16 +31,17 @@ export interface ParsedTask {
 
 // 智能解析自然语言输入
 export async function parseNaturalLanguage(input: string): Promise<ParsedTask> {
-  try {
-    if (isTauri) {
-      return await invoke('parse_natural_language', { input });
-    } else {
-      // 浏览器环境下的模拟解析
-      return simulateNaturalLanguageParsing(input);
-    }
-  } catch (error) {
-    console.error('解析自然语言失败:', error);
-    // 如果Tauri调用失败，回退到模拟解析
+  if (isTauri) {
+    return await ErrorHandlerService.handleTauriCommand(
+      () => invoke('parse_natural_language', { input }),
+      {
+        showNotification: true,
+        logError: true,
+        retryCount: 1
+      }
+    );
+  } else {
+    // 浏览器环境下的模拟解析
     return simulateNaturalLanguageParsing(input);
   }
 }
