@@ -14,9 +14,10 @@ import {
 
 interface DashboardProps {
   onTaskSelect: (taskId: number) => void;
+  onNavigate?: (page: string) => void;
 }
 
-export default function Dashboard({ onTaskSelect }: DashboardProps) {
+export default function Dashboard({ onTaskSelect, onNavigate }: DashboardProps) {
   const [input, setInput] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<any>(null);
@@ -195,11 +196,7 @@ export default function Dashboard({ onTaskSelect }: DashboardProps) {
                     variant="outline" 
                     size="sm" 
                     className="mt-2"
-                    onClick={() => {
-                      // 这里应该导航到设置页面
-                      const settingsButton = document.querySelector('[data-page="settings"]') as HTMLElement;
-                      settingsButton?.click();
-                    }}
+                    onClick={() => onNavigate?.('settings')}
                   >
                     <Settings className="w-4 h-4 mr-1" />
                     前往设置

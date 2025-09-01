@@ -71,6 +71,19 @@ function App() {
     }
   }, [isMobile]);
 
+  // 监听来自AI助手的导航事件
+  useEffect(() => {
+    const handleNavigateToSettings = () => {
+      setCurrentPage('settings');
+    };
+
+    window.addEventListener('navigate-to-settings', handleNavigateToSettings);
+    
+    return () => {
+      window.removeEventListener('navigate-to-settings', handleNavigateToSettings);
+    };
+  }, []);
+
   // 快捷键配置
   const shortcuts = getDefaultShortcuts({
     goToDashboard: () => setCurrentPage('dashboard'),
@@ -110,14 +123,17 @@ function App() {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard onTaskSelect={(taskId) => {
-          console.log('Dashboard 任务选择，任务ID:', taskId);
-          setSelectedTaskId(taskId);
-          setCurrentPage('tasks');
-        }} />;
+        return <Dashboard 
+          onTaskSelect={(taskId) => {
+            setSelectedTaskId(taskId);
+            setCurrentPage('tasks');
+          }}
+          onNavigate={(page) => {
+            setCurrentPage(page as Page);
+          }}
+        />;
       case 'calendar':
         return <CalendarView onTaskSelect={(taskId) => {
-          console.log('CalendarView 任务选择，任务ID:', taskId);
           setSelectedTaskId(taskId);
           setCurrentPage('tasks');
         }} />;
@@ -128,7 +144,6 @@ function App() {
             setCurrentPage('tasks');
           }}
           onTaskEdit={(taskId: number) => {
-            console.log('IntegratedTaskManager onTaskEdit 被调用，任务ID:', taskId);
             setSelectedTaskId(taskId);
             setCurrentPage('tasks');
           }}
@@ -149,11 +164,15 @@ function App() {
       case 'test-runner':
         return <TestRunner />;
       default:
-        return <Dashboard onTaskSelect={(taskId) => {
-          console.log('Dashboard 默认任务选择，任务ID:', taskId);
-          setSelectedTaskId(taskId);
-          setCurrentPage('tasks');
-        }} />;
+        return <Dashboard 
+          onTaskSelect={(taskId) => {
+            setSelectedTaskId(taskId);
+            setCurrentPage('tasks');
+          }}
+          onNavigate={(page) => {
+            setCurrentPage(page as Page);
+          }}
+        />;
     }
   };
 

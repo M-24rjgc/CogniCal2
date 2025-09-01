@@ -340,7 +340,10 @@ ${conversationContext.map(msg => `${msg.role}: ${msg.content}`).join('\n')}
           请先在设置中配置AI服务提供商，然后返回开始聊天。
         </p>
         <button
-          onClick={() => window.location.hash = '#/settings'}
+          onClick={() => {
+            // 通过自定义事件通知父组件切换到设置页面
+            window.dispatchEvent(new CustomEvent('navigate-to-settings'));
+          }}
           className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
         >
           <Settings className="w-5 h-5" />
