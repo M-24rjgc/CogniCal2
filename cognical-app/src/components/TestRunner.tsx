@@ -40,6 +40,13 @@ const TestRunner: React.FC = () => {
   });
 
   const runDirectTest = async () => {
+    // 防止重复执行
+    if (state.isRunning) {
+      console.warn('⚠️ 测试正在运行中，请等待当前测试完成');
+      return;
+    }
+
+    console.log('🚀 启动直接测试...');
     setState(prev => ({
       ...prev,
       isRunning: true,
@@ -74,8 +81,10 @@ const TestRunner: React.FC = () => {
         endTime: Date.now(),
         progress: 100
       }));
+      
+      console.log('✅ 直接测试完成');
     } catch (error) {
-      console.error('直接测试运行失败:', error);
+      console.error('❌ 直接测试运行失败:', error);
       setState(prev => ({
         ...prev,
         isRunning: false,
@@ -86,6 +95,13 @@ const TestRunner: React.FC = () => {
   };
 
   const runCoreFunctionalityTest = async () => {
+    // 防止重复执行
+    if (state.isRunning) {
+      console.warn('⚠️ 测试正在运行中，请等待当前测试完成');
+      return;
+    }
+
+    console.log('🚀 启动核心功能测试...');
     setState(prev => ({
       ...prev,
       isRunning: true,
@@ -105,8 +121,10 @@ const TestRunner: React.FC = () => {
         endTime: Date.now(),
         progress: 100
       }));
+      
+      console.log('✅ 核心功能测试完成');
     } catch (error) {
-      console.error('核心功能测试运行失败:', error);
+      console.error('❌ 核心功能测试运行失败:', error);
       setState(prev => ({
         ...prev,
         isRunning: false,

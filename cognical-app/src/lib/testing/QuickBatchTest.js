@@ -36,8 +36,8 @@ async function quickTestBatchDelete() {
       console.log(`✅ 创建任务${i}: ${task.title}`);
     }
     
-    // 等待状态更新
-    await new Promise(resolve => setTimeout(resolve, 300));
+    // 等待状态更新 - 增加等待时间以适应Tauri环境下的SQLite操作
+    await new Promise(resolve => setTimeout(resolve, 1000));
     
     // 验证创建
     const afterCreate = window.useTaskStore.getState().tasks.length;

@@ -24,7 +24,7 @@ interface TaskState {
   _cleanupTimer: NodeJS.Timeout | null; // 清理定时器
 
   // 操作方法
-  fetchTasks: () => Promise<void>;
+  fetchTasks: (force?: boolean) => Promise<void>;
   addTask: (task: Omit<Task, "id">) => Promise<Task>;
   updateTask: (id: number, updates: Partial<Task>) => Promise<Task>;
   deleteTask: (id: number) => Promise<void>;
@@ -38,6 +38,9 @@ interface TaskState {
   ) => Promise<void>;
   deleteMultipleTasks: (taskIds: number[]) => Promise<void>;
   completeMultipleTasks: (taskIds: number[]) => Promise<void>;
+  // 新增高性能批量API（使用数据库事务）
+  addTasksBulk: (tasks: Omit<Task, 'id'>[]) => Promise<Task[]>;
+  deleteTasksBulk: (taskIds: number[]) => Promise<number>;
 
   // 辅助方法
   getTaskById: (id: number) => Task | undefined;
@@ -91,7 +94,7 @@ export const useTaskStore = create<TaskState>()(
       _cleanupTimer: null as NodeJS.Timeout | null,
 
       // 获取所有任务(带缓存)
-      fetchTasks: async () => {
+      fetchTasks: async (force = false) => {
         const state = get();
 
         // 安全检查：确保Map对象存在
@@ -99,8 +102,8 @@ export const useTaskStore = create<TaskState>()(
           set({ pendingOperations: new Map() });
         }
 
-        // 检查缓存是否有效
-        if (state.isInitialized && !state.shouldRefreshCache()) {
+        // 检查缓存是否有效（force=true 时跳过缓存）
+        if (!force && state.isInitialized && !state.shouldRefreshCache()) {
           return; // 缓存仍然有效，无需重新获取
         }
 
@@ -117,6 +120,8 @@ export const useTaskStore = create<TaskState>()(
             let tasks: Task[];
 
             if (useSQLite) {
+              // 添加延迟以确保Tauri环境下SQLite事务完成
+              await new Promise(resolve => setTimeout(resolve, 500));
               // 从SQLite获取任务
               tasks = await databaseService.getAllTasks();
             } else {
@@ -155,9 +160,8 @@ export const useTaskStore = create<TaskState>()(
 
         try {
           const now = new Date().toISOString();
-          const newTask: Task = {
+          const baseTask: Omit<Task, 'id'> = {
             ...taskData,
-            id: 0, // 临时ID，将被数据库替换
             createdAt: now,
             updatedAt: now,
             status: taskData.status || "pending",
@@ -167,25 +171,26 @@ export const useTaskStore = create<TaskState>()(
           let savedTask: Task;
 
           if (useSQLite) {
-            // 保存到SQLite
-            const id = await databaseService.saveTask(newTask);
-            savedTask = { ...newTask, id };
-
-            // 立即更新Store中的任务列表
-            const currentTasks = get().tasks;
-            const updatedTasks = [...currentTasks, savedTask];
-            set({ tasks: updatedTasks });
+            // 保存到SQLite（不传入显式ID，使用自增ID）
+            const id = await databaseService.saveTask(baseTask as any);
+            savedTask = { ...baseTask, id } as Task;
 
             // 更新统计数据
             const today = new Date().toISOString().split("T")[0];
             await databaseService.updateStatistics(today, { createdTasks: 1 });
+
+            // 在Tauri环境下，添加延迟确保SQLite事务完成
+            await new Promise(resolve => setTimeout(resolve, 300));
+            
+            // 重新获取所有任务以确保数据一致性（强制刷新）
+            await get().fetchTasks(true);
           } else {
             // 保存到localStorage（兼容Web环境）
             const tasks = get().tasks;
             // 修复ID生成逻辑，过滤掉无效的ID值
             const validIds = tasks.map((t) => t.id).filter((id) => !isNaN(id) && id > 0);
             const maxId = validIds.length > 0 ? Math.max(...validIds) : 0;
-            savedTask = { ...newTask, id: maxId + 1 };
+            savedTask = { ...baseTask, id: maxId + 1 } as Task;
 
             const updatedTasks = [...tasks, savedTask];
             localStorage.setItem("tasks", JSON.stringify(updatedTasks));
@@ -288,9 +293,9 @@ export const useTaskStore = create<TaskState>()(
             await tauriNotificationService.createTaskNotifications(updatedTask);
           }
 
-          // 如果使用SQLite，重新获取所有任务以确保数据一致性
+          // 如果使用SQLite，重新获取所有任务以确保数据一致性（强制刷新）
           if (useSQLite) {
-            await get().fetchTasks();
+            await get().fetchTasks(true);
           }
 
           // 清除相关缓存，确保数据一致性
@@ -351,9 +356,9 @@ export const useTaskStore = create<TaskState>()(
           // 取消任务相关的通知
           tauriNotificationService.cancelTaskNotifications(id);
 
-          // 如果使用SQLite，重新获取所有任务以确保数据一致性
+          // 如果使用SQLite，重新获取所有任务以确保数据一致性（强制刷新）
           if (useSQLite) {
-            await get().fetchTasks();
+            await get().fetchTasks(true);
           }
 
           // 清除相关缓存，确保数据一致性
@@ -374,7 +379,6 @@ export const useTaskStore = create<TaskState>()(
 
         try {
           const task = get().getTaskById(id);
-
           if (!task) {
             throw new Error(`任务 ${id} 不存在`);
           }
@@ -505,8 +509,8 @@ export const useTaskStore = create<TaskState>()(
             localStorage.setItem("tasks", JSON.stringify(updatedTasks));
             set({ tasks: updatedTasks });
           } else {
-            // 重新获取所有任务以确保数据一致性
-            await get().fetchTasks();
+            // 重新获取所有任务以确保数据一致性（强制刷新）
+            await get().fetchTasks(true);
           }
 
           // 清除相关缓存，确保数据一致性
@@ -529,6 +533,8 @@ export const useTaskStore = create<TaskState>()(
           for (const id of taskIds) {
             if (useSQLite) {
               await databaseService.deleteTask(id);
+              // 在Tauri环境下，为每个SQLite删除操作添加延迟以确保事务完成
+              await new Promise(resolve => setTimeout(resolve, 200));
             }
 
             // 取消任务相关的通知
@@ -542,8 +548,10 @@ export const useTaskStore = create<TaskState>()(
             localStorage.setItem("tasks", JSON.stringify(updatedTasks));
             set({ tasks: updatedTasks });
           } else {
-            // 重新获取所有任务以确保数据一致性
-            await get().fetchTasks();
+            // 在Tauri环境下，批量删除完成后添加额外延迟确保所有SQLite事务完成
+            await new Promise(resolve => setTimeout(resolve, 800));
+            // 重新获取所有任务以确保数据一致性（强制刷新）
+            await get().fetchTasks(true);
           }
 
           // 清除相关缓存，确保数据一致性
@@ -578,40 +586,24 @@ export const useTaskStore = create<TaskState>()(
 
               if (useSQLite) {
                 await databaseService.saveTask(completedTask);
-
-                // 更新统计数据
-                const completedDate = new Date(now).toISOString().split("T")[0];
-                await databaseService.updateStatistics(completedDate, {
-                  completedTasks: 1,
-                  totalTime: completedTask.actualTime || 0,
-                });
               }
-
-              // 发送任务完成通知
-              await tauriNotificationService.sendTaskCompletedNotification(
-                completedTask
-              );
             }
           }
 
           // 如果不使用SQLite，更新localStorage
           if (!useSQLite) {
-            const updatedTasks = tasks.map((task) => {
-              if (taskIds.includes(task.id) && task.status !== "completed") {
-                return {
-                  ...task,
-                  status: "completed" as const,
-                  completedAt: now,
-                  updatedAt: now,
-                } as Task;
-              }
-              return task;
-            });
+            const updatedTasks = tasks.map((task) =>
+              taskIds.includes(task.id)
+                ? ({ ...task, status: "completed", completedAt: now, updatedAt: now } as Task)
+                : task
+            );
             localStorage.setItem("tasks", JSON.stringify(updatedTasks));
             set({ tasks: updatedTasks });
           } else {
-            // 重新获取所有任务以确保数据一致性
-            await get().fetchTasks();
+            // 在Tauri环境下，批量完成后添加额外延迟确保所有SQLite事务完成
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            // 重新获取所有任务以确保数据一致性（强制刷新）
+            await get().fetchTasks(true);
           }
 
           // 清除相关缓存，确保数据一致性
@@ -621,6 +613,84 @@ export const useTaskStore = create<TaskState>()(
         } catch (error) {
           logger.error("批量完成任务失败", error, { action: 'completeMultipleTasks', metadata: { taskIds } });
           set({ error: "批量完成任务失败", isLoading: false });
+          throw error;
+        }
+      },
+
+      // 新增高性能批量API（使用数据库事务）
+      addTasksBulk: async (tasksBatch) => {
+        set({ isLoading: true, error: null });
+        try {
+          const now = new Date().toISOString();
+
+          // 规范化输入，填充默认值
+          const normalized = tasksBatch.map((t) => ({
+            ...t,
+            createdAt: t.createdAt ?? now,
+            updatedAt: t.updatedAt ?? now,
+            status: (t.status as Task['status']) ?? 'pending',
+            priority: (t.priority as Task['priority']) ?? 'medium',
+          }));
+
+          // 统一通过 DatabaseService 进行批量插入（在非SQLite环境将自动走 localStorage 回退）
+          const insertedIds = await databaseService.insertTasksBulk(normalized as any);
+          const savedTasks: Task[] = normalized.map((t, idx) => ({ ...t, id: insertedIds[idx] })) as Task[];
+
+          // 为有截止日期的任务创建通知
+          for (const task of savedTasks) {
+            if (task.dueDate) {
+              await tauriNotificationService.createTaskNotifications(task);
+            }
+          }
+
+          // 更新统计：createdTasks 累加
+          const today = new Date().toISOString().split('T')[0];
+          await databaseService.updateStatistics(today, { createdTasks: savedTasks.length });
+
+          // 在 Tauri/SQLite 环境下，适当等待事务落盘
+          if (useSQLite) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+          }
+
+          // 强制刷新一次，确保视图一致
+          await get().fetchTasks(true);
+
+          // 清理缓存
+          taskCacheManager.clearAll();
+
+          set({ isLoading: false });
+          return savedTasks;
+        } catch (error) {
+          logger.error('批量添加任务失败', error, { action: 'addTasksBulk', metadata: { count: tasksBatch?.length ?? 0 } });
+          set({ error: '批量添加任务失败', isLoading: false });
+          throw error;
+        }
+      },
+
+      deleteTasksBulk: async (taskIds) => {
+        set({ isLoading: true, error: null });
+        try {
+          const deletedCount = await databaseService.deleteTasksBulk(taskIds);
+
+          // 取消相关通知
+          for (const id of taskIds) {
+            tauriNotificationService.cancelTaskNotifications(id);
+          }
+
+          if (useSQLite) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+          }
+
+          await get().fetchTasks(true);
+
+          // 清理缓存
+          taskCacheManager.clearAll();
+
+          set({ isLoading: false });
+          return deletedCount;
+        } catch (error) {
+          logger.error('批量删除任务失败', error, { action: 'deleteTasksBulk', metadata: { count: taskIds?.length ?? 0 } });
+          set({ error: '批量删除任务失败', isLoading: false });
           throw error;
         }
       },

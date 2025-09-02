@@ -559,6 +559,170 @@ export class DatabaseService {
     }
   }
 
+  // 批量插入任务（使用事务）
+  public async insertTasksBulk(tasks: Array<Omit<Task, 'id'> | Task>): Promise<number[]> {
+    if (!environmentService.canUseSQLite()) {
+      // 浏览器环境：写入 localStorage
+      const tasksJson = localStorage.getItem("tasks");
+      const existing: Task[] = tasksJson ? JSON.parse(tasksJson) : [];
+      const validIds = existing.map(t => t.id).filter((id) => !isNaN(id) && id > 0);
+      let maxId = validIds.length > 0 ? Math.max(...validIds) : 0;
+
+      const now = new Date().toISOString();
+      const insertedIds: number[] = [];
+      const toAppend: Task[] = tasks.map((t: any) => {
+        const hasId = typeof t.id === 'number' && t.id > 0;
+        const id = hasId ? t.id : (++maxId);
+        insertedIds.push(id);
+        return {
+          id,
+          title: t.title,
+          description: t.description ?? undefined,
+          status: t.status ?? 'pending',
+          priority: t.priority ?? 'medium',
+          createdAt: t.createdAt ?? now,
+          updatedAt: t.updatedAt ?? now,
+          dueDate: t.dueDate ?? undefined,
+          completedAt: t.completedAt ?? undefined,
+          tags: Array.isArray(t.tags) ? t.tags : [],
+          category: t.category ?? undefined,
+          estimatedTime: t.estimatedTime ?? undefined,
+          actualTime: t.actualTime ?? undefined,
+          notes: t.notes ?? undefined,
+        } as Task;
+      });
+
+      const updated = existing.concat(toAppend);
+      localStorage.setItem('tasks', JSON.stringify(updated));
+
+      // 清除相关缓存
+      this.clearRelatedCache('tasks');
+
+      return insertedIds;
+    }
+
+    if (!this.db || !this.initialized) {
+      await this.initialize();
+    }
+
+    const insertedIds: number[] = [];
+    const now = new Date().toISOString();
+
+    try {
+      await this.db!.execute('BEGIN TRANSACTION');
+
+      for (const raw of tasks as any[]) {
+        const hasId = typeof raw.id === 'number' && raw.id > 0;
+        if (hasId) {
+          // 显式ID插入
+          const insertResult = await this.db!.execute(
+            `
+            INSERT INTO tasks (
+              id, title, description, status, priority, createdAt, updatedAt,
+              dueDate, completedAt, tags, category, estimatedTime, actualTime
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+            [
+              raw.id,
+              raw.title,
+              raw.description ?? null,
+              raw.status ?? 'pending',
+              raw.priority ?? 'medium',
+              raw.createdAt ?? now,
+              raw.updatedAt ?? now,
+              raw.dueDate ?? null,
+              raw.completedAt ?? null,
+              Array.isArray(raw.tags) ? JSON.stringify(raw.tags) : null,
+              raw.category ?? null,
+              raw.estimatedTime ?? null,
+              raw.actualTime ?? null,
+            ]
+          );
+          // 对于显式ID插入，直接使用传入ID
+          insertedIds.push(raw.id);
+        } else {
+          // 自增ID插入
+          const insertResult = await this.db!.execute(
+            `
+            INSERT INTO tasks (
+              title, description, status, priority, createdAt, updatedAt,
+              dueDate, completedAt, tags, category, estimatedTime, actualTime
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+            [
+              raw.title,
+              raw.description ?? null,
+              raw.status ?? 'pending',
+              raw.priority ?? 'medium',
+              now,
+              now,
+              raw.dueDate ?? null,
+              raw.completedAt ?? null,
+              Array.isArray(raw.tags) ? JSON.stringify(raw.tags) : null,
+              raw.category ?? null,
+              raw.estimatedTime ?? null,
+              raw.actualTime ?? null,
+            ]
+          );
+          insertedIds.push(insertResult.lastInsertId as number);
+        }
+      }
+
+      await this.db!.execute('COMMIT');
+
+      // 清除相关缓存
+      this.clearRelatedCache('tasks');
+
+      return insertedIds;
+    } catch (error) {
+      try {
+        await this.db!.execute('ROLLBACK');
+      } catch (_) {}
+      this.logger.error('批量插入任务失败', error, { action: 'insertTasksBulk', metadata: { count: tasks.length } });
+      throw error;
+    }
+  }
+
+  // 批量删除任务（使用事务）
+  public async deleteTasksBulk(ids: number[]): Promise<number> {
+    if (!ids || ids.length === 0) return 0;
+
+    if (!environmentService.canUseSQLite()) {
+      const tasksJson = localStorage.getItem('tasks');
+      const existing: Task[] = tasksJson ? JSON.parse(tasksJson) : [];
+      const after = existing.filter(t => !ids.includes(t.id));
+      const deletedCount = existing.length - after.length;
+      localStorage.setItem('tasks', JSON.stringify(after));
+
+      // 清除相关缓存
+      this.clearRelatedCache('tasks');
+
+      return deletedCount;
+    }
+
+    if (!this.db || !this.initialized) {
+      await this.initialize();
+    }
+
+    try {
+      await this.db!.execute('BEGIN TRANSACTION');
+      const placeholders = ids.map(() => '?').join(', ');
+      await this.db!.execute(`DELETE FROM tasks WHERE id IN (${placeholders})`, ids as any);
+      await this.db!.execute('COMMIT');
+
+      // 清除相关缓存
+      this.clearRelatedCache('tasks');
+
+      return ids.length;
+    } catch (error) {
+      try {
+        await this.db!.execute('ROLLBACK');
+      } catch (_) {}
+      this.logger.error('批量删除任务失败', error, { action: 'deleteTasksBulk', metadata: { count: ids.length } });
+      throw error;
+    }
+  }
+
   /**
    * 保存设置
    */

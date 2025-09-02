@@ -8,6 +8,8 @@ import { Toaster } from './components/ui/toaster'
 import { configService } from './lib/config/ConfigService'
 import { environmentService } from './lib/environment/EnvironmentService'
 import { createComponentLogger } from './lib/logging'
+import { runEnvironmentDetectionTest } from './lib/testing/EnvironmentDetectionTest';
+import { runImprovedCoreFunctionalityTests } from './lib/testing/ImprovedCoreFunctionalityTestSuite';
 
 
 // 初始化应用
@@ -48,6 +50,11 @@ async function initApp() {
     )
     
     logger.info('CogniCal 应用初始化完成', { action: 'initialize' });
+    
+    // 开发模式下的测试函数已加载到全局作用域
+    // 可在控制台手动运行：
+    // - runEnvironmentDetectionTest() - 运行环境检测测试
+    // - runImprovedCoreFunctionalityTests() - 运行改进的核心功能测试
   } catch (error) {
     logger.error('应用初始化失败', error, { action: 'initialize' })
     

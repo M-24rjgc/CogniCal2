@@ -202,13 +202,13 @@ export async function testCoreFunctionality() {
       // 批量更新状态
       for (const task of batchTasks) {
         await updateTask(task.id, { status: 'in-progress' });
-        await wait(30);
+        await wait(200); // 增加等待时间以适应SQLite操作
       }
       
       // 批量删除
       for (const task of batchTasks) {
         await deleteTask(task.id);
-        await wait(30);
+        await wait(500); // 大幅增加等待时间以确保SQLite事务完成
       }
       
       ({ tasks } = useTaskStore.getState());

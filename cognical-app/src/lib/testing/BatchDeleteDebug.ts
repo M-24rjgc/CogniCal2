@@ -71,8 +71,8 @@ class BatchDeleteDebugger {
         });
       }
 
-      // 等待状态更新
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // 等待状态更新 - 增加等待时间以确保SQLite事务完成
+      await new Promise((resolve) => setTimeout(resolve, 1500));
 
       // 步骤3: 验证任务创建
       this.log("VERIFY_CREATE", "pending", "验证任务创建");

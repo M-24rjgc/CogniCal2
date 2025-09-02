@@ -13,7 +13,7 @@ export default function DatabaseTest() {
   const [testResults, setTestResults] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [currentTest, setCurrentTest] = useState<string | null>(null);
-  const { tasks, addTask, updateTask, deleteTask, fetchTasks } = useTaskStore();
+  const { tasks, addTask, updateTask, deleteTask, fetchTasks, addTasksBulk, deleteTasksBulk } = useTaskStore();
   const { config, updateConfig } = useConfig();
   
   const logResult = (message: string) => {
@@ -362,17 +362,12 @@ export default function DatabaseTest() {
       logResult(`准备插入 ${batchSize} 个测试任务...`);
       
       const startTime = performance.now();
-      const taskIds: number[] = [];
-      
-      for (const task of testTasks) {
-        const newTask = await addTask(task);
-        taskIds.push(newTask.id);
-      }
-      
+      const inserted = await addTasksBulk(testTasks);
+      const taskIds: number[] = inserted.map(t => t.id);
       const endTime = performance.now();
       const duration = (endTime - startTime).toFixed(2);
       
-      logResult(`✅ 批量插入完成，耗时 ${duration} ms`);
+      logResult(`✅ 批量插入完成（${inserted.length} 条），耗时 ${duration} ms`);
       logResult(`✅ 平均每个任务插入耗时 ${(parseFloat(duration) / batchSize).toFixed(2)} ms`);
       
       // 测试批量查询
@@ -391,22 +386,18 @@ export default function DatabaseTest() {
       // 测试批量删除
       logResult("测试批量删除任务...");
       const deleteStartTime = performance.now();
-      
-      for (const id of taskIds) {
-        await deleteTask(id);
-      }
-      
+      const deletedCount = await deleteTasksBulk(taskIds);
       const deleteEndTime = performance.now();
       const deleteDuration = (deleteEndTime - deleteStartTime).toFixed(2);
       
-      logResult(`✅ 批量删除完成，耗时 ${deleteDuration} ms`);
+      logResult(`✅ 批量删除完成（${deletedCount} 条），耗时 ${deleteDuration} ms`);
       logResult(`✅ 平均每个任务删除耗时 ${(parseFloat(deleteDuration) / batchSize).toFixed(2)} ms`);
       
       logResult("数据库性能测试完成！");
       
       toast({
         title: "性能测试完成",
-        description: `批量操作测试已完成，插入耗时 ${duration} ms，删除耗时 ${deleteDuration} ms`,
+        description: `批量操作测试已完成，插入耗时 ${duration} ms，删除耗时 ${deleteDuration} ms` ,
         variant: "default",
       });
       
