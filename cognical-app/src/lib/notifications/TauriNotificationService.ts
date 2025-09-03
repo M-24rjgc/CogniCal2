@@ -1,5 +1,5 @@
 import { createComponentLogger } from '../logging';
-import { errorHandlerService } from '../services/ErrorHandlerService';
+import { serviceLocator } from '../services/ServiceLocator';
 
 export interface NotificationConfig {
   enabled: boolean;
@@ -57,15 +57,8 @@ export class TauriNotificationService {
   // 检查是否在 Tauri 环境中
   private async isTauriEnvironment(): Promise<boolean> {
     try {
-      // 尝试导入和调用 Tauri API
-      const { invoke } = await import('@tauri-apps/api/core');
-      
-      const result = await errorHandlerService.executeWithErrorHandling(
-        () => invoke('parse_natural_language', { input: 'test' }),
-        'checkTauriEnvironment'
-      );
-      
-      return result !== null;
+      // 直接使用环境检测，避免循环依赖
+      return typeof window !== 'undefined' && window.__TAURI__ !== undefined;
     } catch (error) {
       return false;
     }

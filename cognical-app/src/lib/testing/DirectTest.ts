@@ -65,7 +65,7 @@ export async function testCoreFunctionality() {
         throw new Error('找不到测试任务');
       }
       
-      await updateTask(testTask.id, {
+      await updateTask(String(testTask.id), {
         title: '自动测试任务-已编辑',
         priority: 'high',
         estimatedTime: 120
@@ -102,7 +102,7 @@ export async function testCoreFunctionality() {
       }
       
       // pending -> in-progress
-      await updateTask(testTask.id, { status: 'in-progress' });
+      await updateTask(String(testTask.id), { status: 'in-progress' });
       await wait(100);
       
       let { tasks: currentTasks } = useTaskStore.getState();
@@ -113,7 +113,7 @@ export async function testCoreFunctionality() {
       }
       
       // in-progress -> completed
-      await updateTask(testTask.id, { status: 'completed' });
+      await updateTask(String(testTask.id), { status: 'completed' });
       await wait(100);
       
       ({ tasks: currentTasks } = useTaskStore.getState());
@@ -151,7 +151,7 @@ export async function testCoreFunctionality() {
       }
       
       // 执行删除
-      await deleteTask(testTask.id);
+      await deleteTask(testTask.id.toString());
       await wait(300);
       
       const { tasks: afterDelete } = useTaskStore.getState();
@@ -201,13 +201,13 @@ export async function testCoreFunctionality() {
       
       // 批量更新状态
       for (const task of batchTasks) {
-        await updateTask(task.id, { status: 'in-progress' });
+        await updateTask(task.id.toString(), { status: 'in-progress' });
         await wait(200); // 增加等待时间以适应SQLite操作
       }
       
       // 批量删除
       for (const task of batchTasks) {
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
         await wait(500); // 大幅增加等待时间以确保SQLite事务完成
       }
       

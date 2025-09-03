@@ -4,6 +4,7 @@
  */
 
 import { createComponentLogger, LogLevel } from '../logging';
+import { getAppVersion } from '../utils/version';
 
 const logger = createComponentLogger('EnvConfig');
 
@@ -165,7 +166,7 @@ export class EnvConfigService {
         app: {
           env: this.getEnvVar('VITE_APP_ENV', 'development') as Environment,
           name: this.getEnvVar('VITE_APP_NAME', 'CogniCal'),
-          version: this.getEnvVar('VITE_APP_VERSION', '1.0.0'),
+          version: this.getEnvVar('VITE_APP_VERSION', getAppVersion()),
         },
         api: {
           baseUrl: this.getEnvVar('VITE_API_BASE_URL', 'http://localhost:3000'),
@@ -272,7 +273,7 @@ export class EnvConfigService {
       app: {
         env: 'development',
         name: 'CogniCal',
-        version: '1.0.0',
+        version: getAppVersion(),
       },
       api: {
         baseUrl: 'http://localhost:3000',

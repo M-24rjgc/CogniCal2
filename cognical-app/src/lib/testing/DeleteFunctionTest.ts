@@ -72,7 +72,7 @@ class DeleteFunctionTest {
       }
 
       // 执行删除
-      await deleteTask(testTask.id);
+      await deleteTask(String(testTask.id));
       await this.wait(300);
 
       // 验证任务已删除
@@ -121,7 +121,7 @@ class DeleteFunctionTest {
 
       // 连续删除所有测试任务
       for (const taskId of testTaskIds) {
-        await deleteTask(taskId);
+        await deleteTask(String(taskId));
         await this.wait(200);
       }
 
@@ -148,7 +148,7 @@ class DeleteFunctionTest {
       const nonExistentId = 999999; // 不存在的ID
 
       try {
-        await deleteTask(nonExistentId);
+        await deleteTask(String(nonExistentId));
         await this.wait(200);
 
         // 验证任务数量没有变化
@@ -192,7 +192,7 @@ class DeleteFunctionTest {
 
         // 更新到目标状态
         if (status !== "pending") {
-          await updateTask(task.id, {
+          await updateTask(task.id.toString(), {
             status,
             ...(status === "completed"
               ? { completedAt: new Date().toISOString() }
@@ -216,7 +216,7 @@ class DeleteFunctionTest {
 
       // 删除所有不同状态的任务
       for (const taskId of testTaskIds) {
-        await deleteTask(taskId);
+        await deleteTask(String(taskId));
         await this.wait(200);
       }
 

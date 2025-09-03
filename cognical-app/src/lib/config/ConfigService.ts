@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 // 暂时注释掉 Store 导入，使用 localStorage 作为备选方案
 import { canUseTauri } from '../utils';
 import { createComponentLogger } from '../logging';
-import { errorHandlerService } from '../services/ErrorHandlerService';
+import { serviceLocator } from '../services/ServiceLocator';
 
 // 应用配置接口
 export interface AppConfig {
@@ -36,7 +36,7 @@ export interface AppConfig {
 
 // 默认配置
 export const defaultConfig: AppConfig = {
-  theme: 'system',
+  theme: 'light',
   fontSize: 'medium',
   language: 'zh-CN',
   notificationsEnabled: true,
@@ -325,7 +325,7 @@ class ConfigService {
   private async setAutoLaunch(enabled: boolean): Promise<void> {
     if (!canUseTauri()) return;
     
-    return await errorHandlerService.handleTauriCommand(
+    return await serviceLocator.getErrorHandler().handleTauriCommand(
       () => invoke('plugin:autostart|enable', { enabled }),
       {
         fallback: () => undefined,
@@ -336,5 +336,6 @@ class ConfigService {
   }
 }
 
-// 导出单例实例
+// 导出类和单例实例
+export { ConfigService };
 export const configService = new ConfigService();

@@ -91,7 +91,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
     if (tasks.length > 0) {
       // 逐个删除任务以确保稳定性
       for (const task of tasks) {
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
         await this.waitForTaskNotExists(task.id);
       }
       // 额外等待确保所有删除操作完成
@@ -182,7 +182,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
       console.log(`编辑任务: ${taskToEdit.id}, 原标题: ${originalTitle}`);
       
       // 更新任务
-      await updateTask(taskToEdit.id, {
+      await updateTask(taskToEdit.id.toString(), {
         ...taskToEdit,
         title: newTitle,
         description: '这是编辑后的描述',
@@ -226,7 +226,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
       for (const newStatus of statusSequence) {
         console.log(`切换到状态: ${newStatus}`);
         
-        await updateTask(taskToUpdate.id, {
+        await updateTask(taskToUpdate.id.toString(), {
           ...taskToUpdate,
           status: newStatus,
           updatedAt: new Date().toISOString(),
@@ -269,7 +269,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
       }
       
       // 执行删除
-      await deleteTask(taskToDelete.id);
+      await deleteTask(taskToDelete.id.toString());
       
       // 等待删除完成
       const deleteSuccess = await this.waitForTaskNotExists(taskToDelete.id);
@@ -339,7 +339,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
       // 批量更新状态
       console.log('批量更新任务状态...');
       for (const task of testTasks) {
-        await updateTask(task.id, {
+        await updateTask(task.id.toString(), {
           ...task,
           status: 'in-progress' as TaskStatus,
           updatedAt: new Date().toISOString()
@@ -358,7 +358,7 @@ export class ImprovedCoreFunctionalityTestSuite extends TestSuite {
       console.log('开始批量删除...');
       for (const task of testTasks) {
         console.log(`删除任务: ${task.id}`);
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
         
         // 等待删除完成
         const success = await this.waitForTaskNotExists(task.id);

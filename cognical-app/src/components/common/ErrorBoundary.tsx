@@ -1,7 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { createComponentLogger } from '../../lib/logging';
-import { errorHandler, ErrorType, ErrorSeverity } from '../../lib/error/ErrorHandler';
+import { serviceLocator } from '../../lib/services/ServiceLocator';
 
 interface Props {
   children: ReactNode;
@@ -16,7 +15,7 @@ interface State {
 }
 
 class ErrorBoundary extends Component<Props, State> {
-  private logger = createComponentLogger('ErrorBoundary');
+  private logger = serviceLocator.getLogger('ErrorBoundary');
 
   constructor(props: Props) {
     super(props);
@@ -34,17 +33,8 @@ class ErrorBoundary extends Component<Props, State> {
       componentStack: errorInfo.componentStack
     });
     
-    // 使用统一的错误处理系统
-    errorHandler.handleError(
-      error,
-      ErrorType.SYSTEM,
-      ErrorSeverity.CRITICAL,
-      {
-        componentStack: errorInfo.componentStack,
-        errorBoundary: true,
-        location: 'ErrorBoundary'
-      }
-    );
+    // 使用统一的错误处理服务
+    serviceLocator.getErrorHandler().handleError(error, 'ErrorBoundary');
     
     this.setState({
       hasError: true,

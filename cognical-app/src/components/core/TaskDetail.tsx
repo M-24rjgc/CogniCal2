@@ -180,7 +180,7 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
         updatedAt: new Date().toISOString()
       };
       
-      await updateTask(task.id, updatedTask);
+      await updateTask(task.id.toString(), updatedTask);
       setIsEditing(false);
       setValidationErrors({});
     } catch (error) {
@@ -205,7 +205,7 @@ export default function TaskDetail({ taskId, onBack }: TaskDetailProps) {
       
       if (confirmed) {
         console.log('开始执行删除操作...');
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
         console.log('删除操作已完成，准备返回上一页');
         onBack?.();
         console.log('返回函数已调用');

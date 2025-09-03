@@ -6,23 +6,69 @@ import { initDatabase } from './lib/db/initDatabase'
 import { initTaskStore } from './store/useTaskStore'
 import { Toaster } from './components/ui/toaster'
 import { configService } from './lib/config/ConfigService'
-import { environmentService } from './lib/environment/EnvironmentService'
-import { createComponentLogger } from './lib/logging'
+import { serviceLocator } from './lib/services/ServiceLocator'
+import { registerAllServices, validateServiceRegistry } from './lib/services/ServiceRegistry'
 import { runEnvironmentDetectionTest } from './lib/testing/EnvironmentDetectionTest';
 import { runImprovedCoreFunctionalityTests } from './lib/testing/ImprovedCoreFunctionalityTestSuite';
+// 导入统一错误处理系统
+import { GlobalErrorBoundary } from './lib/error/GlobalErrorBoundary';
+import { unifiedErrorHandler } from './lib/error/UnifiedErrorHandler';
 
+// 首先注册所有服务
+registerAllServices();
+
+// 验证服务注册
+if (!validateServiceRegistry()) {
+  console.error('服务注册验证失败，应用可能无法正常工作');
+}
 
 // 初始化应用
-const logger = createComponentLogger('App');
+const logger = serviceLocator.getLogger('App');
 
 async function initApp() {
   try {
+    // 初始化统一错误处理系统
+    unifiedErrorHandler.updateConfig({
+      enableToast: true,
+      enableRetry: true,
+      reportToServer: false,
+      maxErrorHistory: 100,
+      enableConsoleLog: true
+    });
+    
+    // 设置全局错误处理器
+    window.addEventListener('error', (event) => {
+      unifiedErrorHandler.handleError(event.error, {
+        component: 'Global',
+        action: 'WindowError',
+        additionalContext: {
+          filename: event.filename,
+          lineno: event.lineno,
+          colno: event.colno
+        }
+      });
+    });
+
+    // 设置未捕获的Promise拒绝处理器
+    window.addEventListener('unhandledrejection', (event) => {
+      unifiedErrorHandler.handleError(event.reason, {
+        component: 'Global',
+        action: 'UnhandledPromiseRejection'
+      });
+      // 阻止默认的控制台错误输出（在生产环境中）
+      if (process.env.NODE_ENV === 'production') {
+        event.preventDefault();
+      }
+    });
+    
     // 输出详细的环境检测信息
-    const envInfo = environmentService.getEnvironmentInfo();
+    const env = serviceLocator.getEnvironment();
+    // 输出详细的环境检测信息
+    const envInfo = env.getEnvironmentInfo();
     logger.info('CogniCal 环境检测信息', {
       action: 'initialize',
       metadata: {
-        environmentType: environmentService.getEnvironmentDescription(),
+        environmentType: env.getEnvironmentDescription(),
         envInfo
       }
     });
@@ -31,7 +77,7 @@ async function initApp() {
     await configService.init()
     
     // 如果在Tauri环境中，初始化数据库
-    if (environmentService.canUseSQLite()) {
+    if (env.canUseSQLite()) {
       logger.info('检测到Tauri环境，初始化SQLite数据库', { action: 'initialize' });
       await initDatabase()
     } else {
@@ -44,8 +90,10 @@ async function initApp() {
     // 渲染应用
     ReactDOM.createRoot(document.getElementById('root')!).render(
       <React.StrictMode>
-        <App />
-        <Toaster />
+        <GlobalErrorBoundary>
+          <App />
+          <Toaster />
+        </GlobalErrorBoundary>
       </React.StrictMode>,
     )
     

@@ -4,8 +4,8 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import { errorHandlerService } from '../services/ErrorHandlerService';
 import { createComponentLogger } from '../logging';
+import { serviceLocator } from '../services/ServiceLocator';
 
 export interface ConversationRecord {
   id?: number;
@@ -76,7 +76,7 @@ class AIDatabase {
    */
   private initializeFallbackStrategies(): void {
     // 数据库初始化降级策略
-    errorHandlerService.registerFallbackStrategy('aiDatabase.initialize', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('aiDatabase.initialize', {
       name: 'memory-storage-fallback',
       description: '使用内存存储作为数据库初始化失败的降级方案',
       execute: async () => {
@@ -87,7 +87,7 @@ class AIDatabase {
     });
 
     // 数据保存降级策略
-    errorHandlerService.registerFallbackStrategy('aiDatabase.save', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('aiDatabase.save', {
       name: 'localStorage-fallback',
       description: '使用localStorage作为数据保存失败的降级方案',
       execute: async () => {
@@ -103,7 +103,7 @@ class AIDatabase {
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
 
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         if (this.isTauri) {
           this.logger.info('初始化Tauri AI数据库');
@@ -124,7 +124,7 @@ class AIDatabase {
         },
         enableFallback: true
       }
-    ).catch((error) => {
+    ).catch((error: any) => {
       this.logger.error('AI数据库初始化失败，使用内存存储', { error });
       // 即使初始化失败，也标记为已初始化，使用内存存储
       this.isInitialized = true;
@@ -228,7 +228,7 @@ class AIDatabase {
         user_context: message.metadata ? JSON.stringify(message.metadata) : null
       };
       
-      return await errorHandlerService.executeWithErrorHandling(
+      return await serviceLocator.getErrorHandler().executeWithErrorHandling(
         async () => {
           try {
             return await invoke('save_conversation_message', { message: tauriMessage });
@@ -267,7 +267,7 @@ class AIDatabase {
     await this.initialize();
     
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_recent_messages', { session_id: sessionId, limit }),
         {
           fallback: () => {
@@ -307,7 +307,7 @@ class AIDatabase {
     await this.initialize();
     
     if (this.isTauri) {
-      await errorHandlerService.handleTauriCommand(
+      await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('clear_session_history', { session_id: sessionId }),
         {
           fallback: () => Promise.resolve(),
@@ -330,7 +330,7 @@ class AIDatabase {
    */
   async getUserPreference(userId: string, key: string): Promise<UserPreference | null> {
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_user_preference', { key, user_id: userId }),
         {
           fallback: () => {
@@ -391,7 +391,7 @@ class AIDatabase {
    */
   async getUserPreferences(userId: string): Promise<UserPreference[]> {
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_user_preferences', { user_id: userId }),
         {
           fallback: () => this.getLocalStorageData<UserPreference>('user_preferences')
@@ -435,7 +435,7 @@ class AIDatabase {
     };
 
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('save_ai_memory', { memory: memoryRecord }),
         {
           fallback: () => {
@@ -470,7 +470,7 @@ class AIDatabase {
   async getAIMemory(memoryType: string, memoryKey?: string): Promise<AIMemoryRecord[]> {
     if (this.isTauri) {
       const query = memoryKey ? `${memoryType}:${memoryKey}` : memoryType;
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_ai_memory', { query, user_id: 'default' }),
         {
           fallback: () => {
@@ -509,7 +509,7 @@ class AIDatabase {
     };
 
     if (this.isTauri) {
-      await errorHandlerService.handleTauriCommand(
+      await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('record_user_behavior', { behavior: behaviorRecord }),
         {
           fallback: () => {
@@ -539,7 +539,7 @@ class AIDatabase {
    */
   async getUserBehaviorStats(userId: string, days: number = 30): Promise<UserBehaviorStat[]> {
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_user_behavior_stats', { user_id: userId, days }),
         {
           fallback: () => {
@@ -575,7 +575,7 @@ class AIDatabase {
    */
   async saveAISuggestion(suggestion: Omit<AISuggestion, 'id'>): Promise<number> {
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('save_ai_suggestion', { suggestion }),
         {
           fallback: () => {
@@ -609,7 +609,7 @@ class AIDatabase {
    */
   async getAISuggestions(userId: string, status?: string): Promise<AISuggestion[]> {
     if (this.isTauri) {
-      return await errorHandlerService.handleTauriCommand(
+      return await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('get_ai_suggestions', { user_id: userId, status }),
         {
           fallback: () => {
@@ -641,7 +641,7 @@ class AIDatabase {
    */
   async updateAISuggestionStatus(suggestionId: number, status: string): Promise<void> {
     if (this.isTauri) {
-      await errorHandlerService.handleTauriCommand(
+      await serviceLocator.getErrorHandler().handleTauriCommand(
         () => invoke('update_ai_suggestion_status', { suggestion_id: suggestionId, status }),
         {
           fallback: () => {

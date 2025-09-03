@@ -1,6 +1,8 @@
 {
   "dependencies": {
-    "@types/react-window": "^1.8.8",
-    "react-window": "^2.0.0"
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
   }
 }

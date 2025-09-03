@@ -33,7 +33,7 @@ export default function SearchPage({ onTaskSelect, onTaskEdit }: SearchPageProps
   // 完成任务
   const handleTaskComplete = useCallback(async (taskId: number) => {
     try {
-      await updateTask(taskId, { 
+      await updateTask(taskId.toString(), { 
         status: 'completed',
         completedAt: new Date().toISOString()
       });
@@ -45,7 +45,7 @@ export default function SearchPage({ onTaskSelect, onTaskEdit }: SearchPageProps
   // 删除任务
   const handleTaskDelete = useCallback(async (taskId: number) => {
     try {
-      await deleteTask(taskId);
+      await deleteTask(taskId.toString());
     } catch (error) {
       console.error('删除任务失败:', error);
     }

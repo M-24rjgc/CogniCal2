@@ -4,7 +4,7 @@ import { environmentService } from '../environment/EnvironmentService';
 import { getGlobalAIClient } from './AIClient';
 import { conversationMemory } from './ConversationMemory';
 import { aiDatabase } from '../database/AIDatabase';
-import { errorHandlerService } from '../services/ErrorHandlerService';
+import { serviceLocator } from '../services/ServiceLocator';
 
 export interface TaskIntent {
   hasTaskIntent: boolean;
@@ -439,7 +439,7 @@ class SmartTaskCreator {
       };
 
       if (environmentService.isTauriEnvironment()) {
-        const result = await errorHandlerService.handleTauriCommand(
+        const result = await serviceLocator.getErrorHandler().handleTauriCommand(
           () => invoke('create_task', { task }),
           {
             fallback: () => {

@@ -69,7 +69,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
         estimatedTime: 120
       };
 
-      await updateTask(testTask.id, updatedData);
+      await updateTask(String(testTask.id), updatedData);
       
       // 等待任务更新完成和数据同步
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -102,7 +102,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       }
 
       // 测试 pending -> in-progress
-      await updateTask(testTask.id, { status: 'in-progress' as TaskStatus });
+      await updateTask(String(testTask.id), { status: 'in-progress' as TaskStatus });
       
       // 等待状态更新完成和数据同步
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -115,7 +115,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       }
 
       // 测试 in-progress -> completed
-      await updateTask(testTask.id, { status: 'completed' as TaskStatus });
+      await updateTask(String(testTask.id), { status: 'completed' as TaskStatus });
       
       // 等待状态更新完成和数据同步
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -128,7 +128,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       }
 
       // 测试 completed -> pending (回退)
-      await updateTask(testTask.id, { status: 'pending' as TaskStatus });
+      await updateTask(String(testTask.id), { status: 'pending' as TaskStatus });
       
       // 等待状态更新完成和数据同步
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -161,7 +161,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
 
       // 执行删除操作
       console.log('🗑️ 执行删除操作，任务ID:', testTask.id);
-      await deleteTask(testTask.id);
+      await deleteTask(String(testTask.id));
       
       // 等待删除操作完成和数据同步
       await new Promise(resolve => setTimeout(resolve, 800));
@@ -194,7 +194,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       
       console.log(`🧹 清理 ${existingBatchTasks.length} 个现有的批量测试任务`);
       for (const task of existingBatchTasks) {
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
       }
       
       // 等待清理完成
@@ -280,7 +280,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       console.log('🔄 开始批量更新任务状态...');
       for (const task of createdTasks) {
         console.log(`更新任务 ${task.id} 状态为 in-progress`);
-        await updateTask(task.id, { status: 'in-progress' as TaskStatus });
+        await updateTask(task.id.toString(), { status: 'in-progress' as TaskStatus });
         
         // 等待状态更新完成
         await new Promise(resolve => setTimeout(resolve, 200));
@@ -307,7 +307,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
       console.log('🗑️ 开始批量删除任务...');
       for (const task of createdTasks) {
         console.log(`删除任务 ${task.id}: ${task.title}`);
-        await deleteTask(task.id);
+        await deleteTask(task.id.toString());
         await new Promise(resolve => setTimeout(resolve, 500)); // 增加等待时间以适应SQLite操作
       }
       
@@ -367,7 +367,7 @@ export class CoreFunctionalityTestSuite extends TestSuite {
 
       // 清理测试数据
       const { deleteTask } = useTaskStore.getState();
-      await deleteTask(createdTask.id);
+      await deleteTask(String(createdTask.id));
 
       console.log('✅ 数据持久性测试成功');
     });

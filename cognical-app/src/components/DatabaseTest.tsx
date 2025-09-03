@@ -188,7 +188,7 @@ export default function DatabaseTest() {
       
       // 测试更新任务
       logResult("测试通过Store更新任务...");
-      await updateTask(newTask.id, { title: "已更新的Store测试任务" });
+      await updateTask(newTask.id.toString(), { title: "已更新的Store测试任务" });
       
       // 验证更新是否同步到数据库
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -201,7 +201,7 @@ export default function DatabaseTest() {
       
       // 测试删除任务
       logResult("测试通过Store删除任务...");
-      await deleteTask(newTask.id);
+      await deleteTask(newTask.id.toString());
       
       // 验证删除是否同步到数据库
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -386,7 +386,7 @@ export default function DatabaseTest() {
       // 测试批量删除
       logResult("测试批量删除任务...");
       const deleteStartTime = performance.now();
-      const deletedCount = await deleteTasksBulk(taskIds);
+      const deletedCount = await deleteTasksBulk(taskIds.map(id => String(id)));
       const deleteEndTime = performance.now();
       const deleteDuration = (deleteEndTime - deleteStartTime).toFixed(2);
       

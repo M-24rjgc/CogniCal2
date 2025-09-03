@@ -1,7 +1,7 @@
 /**
  * Tauri调试工具
  */
-import { ErrorHandlerService } from '../../services/ErrorHandlerService';
+import { serviceLocator } from '../../lib/services/ServiceLocator';
 
 // 检查Tauri全局对象
 export function checkTauriGlobals() {
@@ -31,7 +31,7 @@ export async function testTauriAPI() {
     console.log('✅ Tauri API 导入成功');
     
     // 尝试调用命令
-    const result = await ErrorHandlerService.handleTauriCommand(
+    const result = await serviceLocator.getErrorHandler().handleTauriCommand(
       () => invoke('parse_natural_language', { input: 'test' }),
       {
         showNotification: false,

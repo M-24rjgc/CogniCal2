@@ -3,8 +3,9 @@
  * 简化缓存逻辑，提供更好的错误恢复机制
  */
 
-import { Task } from '../../types/Task';
-import { errorHandler, ErrorType, ErrorSeverity } from '../error/ErrorHandler';
+import { Task } from "../../types/Task";
+import { unifiedErrorHandler } from "../error/UnifiedErrorHandler";
+import { ErrorType, ErrorSeverity } from "../error/ErrorTypes";
 
 interface CacheEntry<T> {
   data: T;
@@ -41,7 +42,7 @@ export class OptimizedTaskCache {
     misses: 0,
     evictions: 0,
     errors: 0,
-    totalRequests: 0
+    totalRequests: 0,
   };
   private cleanupTimer: NodeJS.Timeout | null = null;
 
@@ -51,7 +52,7 @@ export class OptimizedTaskCache {
       defaultTTL: 5 * 60 * 1000, // 5分钟
       cleanupInterval: 60 * 1000, // 1分钟清理一次
       enableMetrics: true,
-      ...config
+      ...config,
     };
 
     this.startCleanupTimer();
@@ -63,7 +64,7 @@ export class OptimizedTaskCache {
   get<T>(key: string): T | null {
     try {
       this.metrics.totalRequests++;
-      
+
       const entry = this.cache[key];
       if (!entry) {
         this.metrics.misses++;
@@ -72,7 +73,7 @@ export class OptimizedTaskCache {
 
       const now = Date.now();
       const ttl = entry.ttl || this.config.defaultTTL;
-      
+
       // 检查是否过期
       if (now - entry.timestamp > ttl) {
         delete this.cache[key];
@@ -83,17 +84,22 @@ export class OptimizedTaskCache {
       // 更新访问信息
       entry.accessCount++;
       entry.lastAccessed = now;
-      
+
       this.metrics.hits++;
       return entry.data;
     } catch (error) {
       this.metrics.errors++;
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.LOW,
-        { operation: 'cache_get', key }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "get",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.LOW,
+          key,
+          operation: "cache_get",
+        },
+      });
       return null;
     }
   }
@@ -104,7 +110,10 @@ export class OptimizedTaskCache {
   set<T>(key: string, data: T, ttl?: number): boolean {
     try {
       // 检查缓存大小限制
-      if (Object.keys(this.cache).length >= this.config.maxSize && !this.cache[key]) {
+      if (
+        Object.keys(this.cache).length >= this.config.maxSize &&
+        !this.cache[key]
+      ) {
         this.evictLeastRecentlyUsed();
       }
 
@@ -114,18 +123,23 @@ export class OptimizedTaskCache {
         timestamp: now,
         accessCount: 1,
         lastAccessed: now,
-        ttl
+        ttl,
       };
 
       return true;
     } catch (error) {
       this.metrics.errors++;
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.LOW,
-        { operation: 'cache_set', key }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "set",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.LOW,
+          key,
+          operation: "cache_set",
+        },
+      });
       return false;
     }
   }
@@ -140,12 +154,17 @@ export class OptimizedTaskCache {
       return existed;
     } catch (error) {
       this.metrics.errors++;
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.LOW,
-        { operation: 'cache_delete', key }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "delete",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.LOW,
+          key,
+          operation: "cache_delete",
+        },
+      });
       return false;
     }
   }
@@ -159,12 +178,16 @@ export class OptimizedTaskCache {
       this.resetMetrics();
     } catch (error) {
       this.metrics.errors++;
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.MEDIUM,
-        { operation: 'cache_clear' }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "clear",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.MEDIUM,
+          operation: "cache_clear",
+        },
+      });
     }
   }
 
@@ -177,7 +200,7 @@ export class OptimizedTaskCache {
 
     const now = Date.now();
     const ttl = entry.ttl || this.config.defaultTTL;
-    
+
     if (now - entry.timestamp > ttl) {
       delete this.cache[key];
       return false;
@@ -219,12 +242,16 @@ export class OptimizedTaskCache {
       return cleanedCount;
     } catch (error) {
       this.metrics.errors++;
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.LOW,
-        { operation: 'cache_cleanup' }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "cleanup",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.LOW,
+          operation: "cache_cleanup",
+        },
+      });
       return 0;
     }
   }
@@ -233,14 +260,15 @@ export class OptimizedTaskCache {
    * 获取缓存统计信息
    */
   getMetrics(): CacheMetrics & { hitRate: number; size: number } {
-    const hitRate = this.metrics.totalRequests > 0 
-      ? this.metrics.hits / this.metrics.totalRequests 
-      : 0;
-    
+    const hitRate =
+      this.metrics.totalRequests > 0
+        ? this.metrics.hits / this.metrics.totalRequests
+        : 0;
+
     return {
       ...this.metrics,
       hitRate: Math.round(hitRate * 100) / 100,
-      size: this.size()
+      size: this.size(),
     };
   }
 
@@ -253,7 +281,7 @@ export class OptimizedTaskCache {
       misses: 0,
       evictions: 0,
       errors: 0,
-      totalRequests: 0
+      totalRequests: 0,
     };
   }
 
@@ -270,7 +298,7 @@ export class OptimizedTaskCache {
    */
   private evictLeastRecentlyUsed(): void {
     try {
-      let oldestKey = '';
+      let oldestKey = "";
       let oldestTime = Date.now();
 
       for (const [key, entry] of Object.entries(this.cache)) {
@@ -285,12 +313,16 @@ export class OptimizedTaskCache {
         this.metrics.evictions++;
       }
     } catch (error) {
-      errorHandler.handleError(
-        error as Error,
-        ErrorType.SYSTEM,
-        ErrorSeverity.LOW,
-        { operation: 'cache_evict' }
-      );
+      // 使用统一错误处理系统
+      unifiedErrorHandler.handleError(error as Error, {
+        component: "OptimizedTaskCache",
+        action: "evictLeastRecentlyUsed",
+        additionalContext: {
+          type: ErrorType.SYSTEM,
+          severity: ErrorSeverity.LOW,
+          operation: "cache_evict",
+        },
+      });
     }
   }
 
@@ -298,7 +330,7 @@ export class OptimizedTaskCache {
    * 深拷贝对象
    */
   private deepClone<T>(obj: T): T {
-    if (obj === null || typeof obj !== 'object') {
+    if (obj === null || typeof obj !== "object") {
       return obj;
     }
 
@@ -307,7 +339,7 @@ export class OptimizedTaskCache {
     }
 
     if (Array.isArray(obj)) {
-      return obj.map(item => this.deepClone(item)) as unknown as T;
+      return obj.map((item) => this.deepClone(item)) as unknown as T;
     }
 
     const cloned = {} as T;
@@ -356,7 +388,7 @@ export class TaskCacheManager {
       maxSize: 200,
       defaultTTL: 5 * 60 * 1000, // 5分钟
       cleanupInterval: 2 * 60 * 1000, // 2分钟清理一次
-      enableMetrics: true
+      enableMetrics: true,
     });
   }
 
@@ -419,11 +451,11 @@ export class TaskCacheManager {
       // 清除特定任务的缓存
       this.cache.delete(`task:${taskId}`);
     }
-    
+
     // 清除所有任务列表和搜索缓存
     const keys = this.cache.keys();
-    keys.forEach(key => {
-      if (key.startsWith('tasks:list:') || key.startsWith('search:')) {
+    keys.forEach((key) => {
+      if (key.startsWith("tasks:list:") || key.startsWith("search:")) {
         this.cache.delete(key);
       }
     });

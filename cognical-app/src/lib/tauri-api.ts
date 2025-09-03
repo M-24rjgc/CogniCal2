@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { ErrorHandlerService } from '../services/ErrorHandlerService';
+import { serviceLocator } from './services/ServiceLocator';
 
 // 检查是否在Tauri环境中
 const isTauri = typeof window !== 'undefined' && (window as any).__TAURI__;
@@ -32,7 +32,7 @@ export interface ParsedTask {
 // 智能解析自然语言输入
 export async function parseNaturalLanguage(input: string): Promise<ParsedTask> {
   if (isTauri) {
-    return await ErrorHandlerService.handleTauriCommand(
+    return await serviceLocator.getErrorHandler().handleTauriCommand(
       () => invoke('parse_natural_language', { input }),
       {
         showNotification: true,

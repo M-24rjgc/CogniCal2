@@ -128,7 +128,7 @@ class BatchDeleteDebugger {
         await Promise.all(
           selectedTaskIds.map(async (id) => {
             this.log("DELETE_SINGLE", "pending", `删除任务 ${id}`);
-            await deleteTask(id);
+            await deleteTask(id.toString());
             this.log("DELETE_SINGLE", "success", `任务 ${id} 删除成功`);
           })
         );
@@ -259,7 +259,7 @@ class BatchDeleteDebugger {
 
       if (confirmed) {
         this.log("SIMULATE_DELETE", "pending", "开始执行批量删除");
-        await Promise.all(selectedTaskIds.map((id) => deleteTask(id)));
+        await Promise.all(selectedTaskIds.map((id) => deleteTask(String(id))));
         this.log("SIMULATE_DELETE", "success", "批量删除执行完毕");
       }
     } catch (error) {
@@ -313,7 +313,7 @@ export async function quickBatchDeleteTest(): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     // 批量删除
-    await Promise.all([deleteTask(task1.id), deleteTask(task2.id)]);
+    await Promise.all([deleteTask(String(task1.id)), deleteTask(String(task2.id))]);
 
     await new Promise((resolve) => setTimeout(resolve, 200));
 

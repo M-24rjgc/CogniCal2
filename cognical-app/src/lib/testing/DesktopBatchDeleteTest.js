@@ -135,7 +135,7 @@ async function cleanupTestTasks() {
   
   for (const task of testTasks) {
     try {
-      await deleteTask(task.id);
+      await deleteTask(task.id.toString());
       console.log(`✅ 清理任务: ${task.title}`);
     } catch (error) {
       console.error(`❌ 清理任务失败: ${task.title}`, error);

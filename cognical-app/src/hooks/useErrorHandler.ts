@@ -1,49 +1,75 @@
 /**
  * React Hook for unified error handling
- * 统一错误处理的React Hook
+ * @deprecated 已迁移到统一错误处理系统，请使用 useUnifiedErrorHandler 替代
+ * 统一错误处理的React Hook（适配 lib/services/ErrorHandlerService）
  */
 
 import { useCallback, useEffect } from 'react';
-import { errorHandler, ErrorType, ErrorSeverity, AppError } from '../lib/error/ErrorHandler';
+import { serviceLocator } from '../lib/services/ServiceLocator';
+import { ErrorType, ErrorSeverity, ErrorInfo } from '../lib/services/ErrorHandlerService';
+// 导入新的统一错误处理系统
+import { useUnifiedErrorHandler } from '../lib/error/useUnifiedErrorHandler';
+import { UnifiedError, ErrorSeverity as UnifiedErrorSeverity } from '../lib/error/ErrorTypes';
 
 export interface UseErrorHandlerOptions {
   defaultErrorType?: ErrorType;
   defaultSeverity?: ErrorSeverity;
   context?: Record<string, unknown>;
-  onError?: (error: AppError) => void;
+  onError?: (error: ErrorInfo) => void;
 }
 
 export interface UseErrorHandlerReturn {
-  handleError: (error: Error | string, type?: ErrorType, severity?: ErrorSeverity, context?: Record<string, unknown>) => AppError;
+  handleError: (error: Error | string, type?: ErrorType, severity?: ErrorSeverity, context?: Record<string, unknown>) => ErrorInfo;
   handleAsyncError: <T>(operation: () => Promise<T>, errorType?: ErrorType, context?: Record<string, unknown>) => Promise<T | null>;
   wrapAsync: <T extends unknown[], R>(fn: (...args: T) => Promise<R>, errorType?: ErrorType) => (...args: T) => Promise<R | null>;
   wrapSync: <T extends unknown[], R>(fn: (...args: T) => R, errorType?: ErrorType) => (...args: T) => R | null;
   clearErrors: () => void;
-  getErrorHistory: () => AppError[];
+  getErrorHistory: () => ErrorInfo[];
+}
+
+// 轻量本地错误历史（新服务未内置历史）
+const errorHistory: ErrorInfo[] = [];
+
+function buildContextKey(type: ErrorType, severity: ErrorSeverity, src?: string) {
+  return `ui:${src ?? 'general'}:${type}:${severity}`;
 }
 
 /**
- * 错误处理Hook
+ * 错误处理Hook（基于新的 ErrorHandlerService 适配）
  */
 export function useErrorHandler(options: UseErrorHandlerOptions = {}): UseErrorHandlerReturn {
   const {
-    defaultErrorType = ErrorType.SYSTEM,
+    defaultErrorType = ErrorType.UNKNOWN, // 旧 SYSTEM -> 新 UNKNOWN
     defaultSeverity = ErrorSeverity.MEDIUM,
     context: defaultContext,
     onError
   } = options;
 
-  const handleError = useCallback((error: Error | string, type?: ErrorType, severity?: ErrorSeverity, context?: Record<string, unknown>): AppError => {
+  const handleError = useCallback((error: Error | string, type?: ErrorType, severity?: ErrorSeverity, context?: Record<string, unknown>): ErrorInfo => {
     const mergedContext = { ...defaultContext, ...context };
-    const appError = errorHandler.handleError(
-      error,
-      type || defaultErrorType,
-      severity || defaultSeverity,
-      mergedContext
-    );
-    
-    onError?.(appError);
-    return appError;
+    const effectiveType = type || defaultErrorType;
+    const effectiveSeverity = severity || defaultSeverity;
+
+    const eh = serviceLocator.getErrorHandler();
+    const errorInfo = eh.analyzeError(error);
+
+    // 记录到本地历史
+    errorHistory.push({ ...errorInfo });
+    if (errorHistory.length > 100) {
+      errorHistory.splice(0, errorHistory.length - 100);
+    }
+
+    // 尝试交由统一服务进一步处理（不启用重试，避免向上传播异常中断UI）
+    try {
+      void eh.handleError(error, buildContextKey(effectiveType, effectiveSeverity, (mergedContext as any)?.source), {
+        enableRetry: false,
+      });
+    } catch (_) {
+      // 忽略抛出（UI侧只需要记录与提示）
+    }
+
+    onError?.(errorInfo);
+    return errorInfo;
   }, [defaultErrorType, defaultSeverity, defaultContext, onError]);
 
   const handleAsyncError = useCallback(async <T>(
@@ -52,8 +78,27 @@ export function useErrorHandler(options: UseErrorHandlerOptions = {}): UseErrorH
     context?: Record<string, unknown>
   ): Promise<T | null> => {
     const mergedContext = { ...defaultContext, ...context };
-    return errorHandler.handleAsyncError(operation, errorType || defaultErrorType, mergedContext);
-  }, [defaultErrorType, defaultContext]);
+    const effectiveType = errorType || defaultErrorType;
+
+    const eh = serviceLocator.getErrorHandler();
+    try {
+      // 通过统一服务执行，失败时返回 null，而非向外抛出
+      const result = await eh.executeWithErrorHandling(
+        operation,
+        buildContextKey(effectiveType, defaultSeverity, (mergedContext as any)?.source),
+        { enableFallback: true }
+      );
+      return result as T;
+    } catch (err) {
+      const info = eh.analyzeError(err);
+      errorHistory.push({ ...info });
+      if (errorHistory.length > 100) {
+        errorHistory.splice(0, errorHistory.length - 100);
+      }
+      onError?.(info);
+      return null;
+    }
+  }, [defaultContext, defaultErrorType, defaultSeverity, onError]);
 
   const wrapAsync = useCallback(<T extends unknown[], R>(
     fn: (...args: T) => Promise<R>,
@@ -79,11 +124,11 @@ export function useErrorHandler(options: UseErrorHandlerOptions = {}): UseErrorH
   }, [handleError]);
 
   const clearErrors = useCallback(() => {
-    errorHandler.clearErrorHistory();
+    errorHistory.splice(0, errorHistory.length);
   }, []);
 
   const getErrorHistory = useCallback(() => {
-    return errorHandler.getErrorHistory();
+    return [...errorHistory];
   }, []);
 
   return {
@@ -108,11 +153,11 @@ export function useNetworkErrorHandler() {
 }
 
 /**
- * 数据库操作错误处理Hook
+ * 数据库/存储错误处理Hook（旧 DATABASE -> 新 STORAGE）
  */
 export function useDatabaseErrorHandler() {
   return useErrorHandler({
-    defaultErrorType: ErrorType.DATABASE,
+    defaultErrorType: ErrorType.STORAGE,
     defaultSeverity: ErrorSeverity.HIGH,
     context: { source: 'database' }
   });
@@ -130,11 +175,11 @@ export function useValidationErrorHandler() {
 }
 
 /**
- * AI服务错误处理Hook
+ * AI服务错误处理Hook（旧 AI_SERVICE -> 新 API）
  */
 export function useAIServiceErrorHandler() {
   return useErrorHandler({
-    defaultErrorType: ErrorType.AI_SERVICE,
+    defaultErrorType: ErrorType.API,
     defaultSeverity: ErrorSeverity.MEDIUM,
     context: { source: 'ai_service' }
   });
@@ -150,7 +195,7 @@ export function useGlobalErrorListener() {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       handleError(
         event.reason instanceof Error ? event.reason : new Error(String(event.reason)),
-        ErrorType.SYSTEM,
+        ErrorType.UNKNOWN, // 旧 SYSTEM -> 新 UNKNOWN
         ErrorSeverity.HIGH,
         { source: 'unhandledRejection' }
       );
@@ -159,7 +204,7 @@ export function useGlobalErrorListener() {
     const handleError_ = (event: ErrorEvent) => {
       handleError(
         event.error || new Error(event.message),
-        ErrorType.SYSTEM,
+        ErrorType.UNKNOWN, // 旧 SYSTEM -> 新 UNKNOWN
         ErrorSeverity.HIGH,
         {
           source: 'globalError',

@@ -243,7 +243,7 @@ export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProp
       switch (action) {
         case 'complete':
           console.log('📝 批量完成任务...');
-          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'completed' })));
+          await Promise.all(selectedTaskIds.map(id => updateTask(id.toString(), { status: 'completed' })));
           operationSuccessful = true;
           break;
           
@@ -260,7 +260,7 @@ export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProp
             // 逐个删除任务以便更好地追踪进度
             for (const taskId of selectedTaskIds) {
               console.log(`删除任务 ${taskId}...`);
-              await deleteTask(taskId);
+              await deleteTask(taskId.toString());
               console.log(`任务 ${taskId} 删除成功`);
             }
             console.log('🎉 批量删除完成！');
@@ -273,13 +273,13 @@ export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProp
           
         case 'start':
           console.log('▶️ 批量开始任务...');
-          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'in-progress' })));
+          await Promise.all(selectedTaskIds.map(id => updateTask(id.toString(), { status: 'in-progress' })));
           operationSuccessful = true;
           break;
           
         case 'pause':
           console.log('⏸️ 批量暂停任务...');
-          await Promise.all(selectedTaskIds.map(id => updateTask(id, { status: 'pending' })));
+          await Promise.all(selectedTaskIds.map(id => updateTask(id.toString(), { status: 'pending' })));
           operationSuccessful = true;
           break;
       }
@@ -313,7 +313,7 @@ export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProp
       default:
         newStatus = 'pending';
     }
-    updateTask(taskId, { status: newStatus as any });
+    updateTask(String(taskId), { status: newStatus as any });
   }, [updateTask]);
 
   // 拖拽开始事件
@@ -340,7 +340,7 @@ export default memo(function TaskList({ onTaskSelect, onTaskEdit }: TaskListProp
       const taskIds = newOrder.map(task => task.id);
       
       try {
-        await reorderTasks(taskIds);
+        await reorderTasks(taskIds.map(id => String(id)));
       } catch (error) {
         console.error('拖拽排序失败:', error);
       }

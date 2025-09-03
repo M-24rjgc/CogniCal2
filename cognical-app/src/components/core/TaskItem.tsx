@@ -31,7 +31,7 @@ interface TaskItemProps {
   onSelect: (taskId: number, checked: boolean) => void;
   onStatusChange: (taskId: number, currentStatus: string) => void;
   onEdit: (taskId: number) => void;
-  onDelete: (taskId: number) => void;
+  onDelete: (taskId: string) => void;
   onTaskClick: (taskId: number) => void;
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
   isDragging?: boolean;
@@ -80,7 +80,7 @@ const TaskItem = memo(({
       
       if (confirmed) {
         console.log('开始执行删除操作...');
-        await onDelete(task.id);
+        await onDelete(String(task.id));
         console.log('删除函数已调用');
       } else {
         console.log('用户取消删除');

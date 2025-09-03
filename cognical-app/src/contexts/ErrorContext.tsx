@@ -1,11 +1,16 @@
 /**
  * 全局错误处理上下文
+ * @deprecated 已迁移到统一错误处理系统，请使用 GlobalErrorBoundary 和 useUnifiedErrorHandler 替代
  * 提供统一的错误通知管理
  */
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { ErrorInfo, errorHandlerService } from '../lib/services/ErrorHandlerService';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { ErrorInfo } from '../lib/services/ErrorHandlerService';
+import { serviceLocator } from '../lib/services/ServiceLocator';
 import ErrorNotification from '../components/ui/ErrorNotification';
+// 导入新的统一错误处理系统
+import { unifiedErrorHandler } from '../lib/error/UnifiedErrorHandler';
+import { UnifiedError, ErrorSeverity } from '../lib/error/ErrorTypes';
 
 interface ErrorContextType {
   showError: (error: any, context?: string) => void;
@@ -42,7 +47,7 @@ export const ErrorProvider: React.FC<ErrorProviderProps> = ({
   const [notifications, setNotifications] = useState<ErrorNotificationState[]>([]);
 
   const showError = useCallback((error: any, context: string = 'unknown') => {
-    const errorInfo = errorHandlerService.analyzeError(error);
+    const errorInfo = serviceLocator.getErrorHandler().analyzeError(error);
     const id = `error_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
     const newNotification: ErrorNotificationState = {
@@ -142,7 +147,7 @@ export const useErrorHandler = () => {
     };
 
     try {
-      return await errorHandlerService.executeWithErrorHandling(
+      return await serviceLocator.getErrorHandler().executeWithErrorHandling(
         operation,
         context,
         {

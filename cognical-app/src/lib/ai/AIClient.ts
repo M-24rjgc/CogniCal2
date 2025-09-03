@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { environmentService } from "../environment/EnvironmentService";
-import { errorHandlerService } from "../services/ErrorHandlerService";
+import { serviceLocator } from "../services/ServiceLocator";
 import { invoke } from "@tauri-apps/api/core";
 import { conversationMemory, ConversationMessage } from './ConversationMemory';
 
@@ -64,7 +64,7 @@ export class RealAIClient {
    */
   private initializeFallbackStrategies(): void {
     // 注册LM Studio的降级策略
-    errorHandlerService.registerFallbackStrategy('lmStudioRequest', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('lmStudioRequest', {
       name: 'openai-fallback',
       description: '使用OpenAI API作为LM Studio的降级方案',
       execute: async () => {
@@ -84,7 +84,7 @@ export class RealAIClient {
     // 设置请求超时时间（30秒）
     const timeoutMs = 30000;
     
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         // 在 Tauri 环境中通过后端代理调用以避免 CORS/渲染器网络限制
         if (environmentService.isTauriEnvironment()) {
@@ -93,7 +93,7 @@ export class RealAIClient {
           });
           
           // 确保传递完整的URL给proxy_lmstudio
-          const requestPromise = errorHandlerService.handleTauriCommand(
+          const requestPromise = serviceLocator.getErrorHandler().handleTauriCommand(
             () => invoke("proxy_lmstudio", {
               method: "POST",
               path: fullUrl, // 这里已经是完整的URL

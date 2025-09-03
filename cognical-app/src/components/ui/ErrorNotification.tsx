@@ -1,11 +1,14 @@
 /**
  * 错误通知组件
+ * @deprecated 已迁移到统一错误处理系统，请使用统一错误处理系统的通知组件
  * 提供友好的错误信息展示和用户指导
  */
 
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, X, RefreshCw, Settings, ExternalLink } from 'lucide-react';
 import { ErrorInfo, ErrorType, ErrorSeverity } from '../../lib/services/ErrorHandlerService';
+// 导入新的统一错误处理系统类型
+import { UnifiedError, ErrorSeverity as UnifiedErrorSeverity } from '../../lib/error/ErrorTypes';
 
 export interface ErrorNotificationProps {
   errorInfo: ErrorInfo;

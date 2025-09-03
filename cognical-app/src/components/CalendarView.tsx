@@ -139,7 +139,7 @@ export default function CalendarView({ onTaskSelect }: CalendarViewProps) {
   // 处理任务状态切换
   const handleTaskStatusToggle = (taskId: number, currentStatus: string) => {
     const newStatus = currentStatus === 'completed' ? 'pending' : 'completed';
-    updateTask(taskId, { status: newStatus as any });
+    updateTask(taskId.toString(), { status: newStatus as any });
   };
 
   // 获取周视图数据

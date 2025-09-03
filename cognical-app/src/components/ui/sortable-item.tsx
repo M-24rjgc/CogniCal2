@@ -14,7 +14,7 @@ interface SortableItemProps {
   onSelect: (taskId: number, checked: boolean) => void;
   onStatusChange: (taskId: number, currentStatus: string) => void;
   onEdit: (taskId: number) => void;
-  onDelete: (taskId: number) => void;
+  onDelete: (taskId: string) => void;
   onTaskClick: (taskId: number) => void;
 }
 

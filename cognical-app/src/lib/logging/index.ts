@@ -2,6 +2,10 @@
 export { Logger, logger, log, logPerformance, logErrors, LogLevel } from './Logger';
 export type { LogContext } from './Logger';
 
+// 导出统一日志服务
+export { LoggerService, loggerService, logError, logWarning, logInfo, logDebug } from './LoggerService';
+export type { LoggerConfig } from './LoggerService';
+
 // 导出类型定义
 export type {
   LogEntry,
@@ -11,7 +15,6 @@ export type {
   SystemEventLog,
   DatabaseLog,
   ApiLog,
-  LoggerConfig,
   LogTransport,
   LogFilter,
   LogQueryResult,

@@ -51,9 +51,9 @@ function App() {
     const state = useTaskStore.getState();
     console.log('Store 状态检查:', {
       isInitialized: state.isInitialized,
-      hasPendingOperations: state.pendingOperations instanceof Map,
-      hasFilteredCache: state.filteredTasksCache instanceof Map,
-      hasSearchCache: state.searchCache instanceof Map,
+      hasPendingOperations: false, // 简化调试信息
+      hasFilteredCache: false, // 简化调试信息
+      hasSearchCache: false, // 简化调试信息
       tasksCount: state.tasks.length
     });
     

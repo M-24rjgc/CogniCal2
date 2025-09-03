@@ -5,6 +5,7 @@
 
 import { useMemo, useCallback } from 'react';
 import { useTaskStore } from '../store/useTaskStore';
+import { taskCacheService } from '../services/TaskCacheService';
 import { Task } from '../types/Task';
 
 export interface TaskFilters {
@@ -38,10 +39,7 @@ export function useSmartTaskFilter(
 
   const {
     tasks,
-    getCachedFilteredTasks,
-    setCachedFilteredTasks,
-    getCachedSearchResults,
-    setCachedSearchResults,
+    // 移除不存在的缓存方法，使用服务层缓存
     ensureInitialized
   } = useTaskStore();
 
@@ -177,37 +175,13 @@ export function useSmartTaskFilter(
     let result: Task[] = tasks;
 
     // 1. 先处理搜索（如果有）
-    if (filters.searchQuery?.trim() && enableCache) {
-      const searchKey = generateSearchKey(filters.searchQuery);
-      const cachedSearch = getCachedSearchResults(searchKey);
-      
-      if (cachedSearch) {
-        result = cachedSearch;
-      } else {
-        result = performSearch(tasks, filters.searchQuery);
-        setCachedSearchResults(searchKey, result);
-      }
-    } else if (filters.searchQuery?.trim()) {
+    if (filters.searchQuery?.trim()) {
       result = performSearch(tasks, filters.searchQuery);
     }
 
     // 2. 再处理其他过滤条件
-    const filterKey = generateFilterKey(filters);
-    
-    if (enableCache && !filters.searchQuery?.trim()) {
-      const cachedFiltered = getCachedFilteredTasks(filterKey);
-      
-      if (cachedFiltered) {
-        result = cachedFiltered;
-      } else {
-        result = performFilter(result, filters);
-        result = performSort(result, filters.sortBy, filters.sortOrder);
-        setCachedFilteredTasks(filterKey, result);
-      }
-    } else {
-      result = performFilter(result, filters);
-      result = performSort(result, filters.sortBy, filters.sortOrder);
-    }
+    result = performFilter(result, filters);
+    result = performSort(result, filters.sortBy, filters.sortOrder);
 
     const endTime = performance.now();
     const filterTime = endTime - startTime;
@@ -220,13 +194,6 @@ export function useSmartTaskFilter(
   }, [
     tasks,
     filters,
-    enableCache,
-    generateFilterKey,
-    generateSearchKey,
-    getCachedFilteredTasks,
-    setCachedFilteredTasks,
-    getCachedSearchResults,
-    setCachedSearchResults,
     performSearch,
     performFilter,
     performSort,

@@ -1,58 +1,36 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { 
+  isTauriEnvironment, 
+  canUseSQLite as unifiedCanUseSQLite 
+} from "./environment/UnifiedEnvironmentDetector";
+
+// 重新导出统一的环境检测函数
+export { 
+  isTauriEnvironment,
+  getEnvironmentInfo,
+  checkTauriEnvironmentAsync 
+} from "./utils/environment";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 /**
- * 检查当前环境是否为Tauri应用
+ * 检查当前环境是否为Tauri应用（使用统一环境检测器）
+ * @deprecated 请直接使用 isTauriEnvironment() 函数
  * @returns {boolean} 如果是Tauri环境则返回true，否则返回false
  */
 export function canUseTauri(): boolean {
-  try {
-    // 检查基本的Tauri环境
-    if (typeof window === "undefined" || !window.__TAURI__) {
-      return false;
-    }
-
-    // 检查Tauri核心API是否可用
-    const tauri = window.__TAURI__;
-    return tauri.core !== undefined && typeof tauri.core.invoke === "function";
-  } catch (error) {
-    console.warn("Tauri环境检测失败:", error);
-    return false;
-  }
+  return isTauriEnvironment();
 }
 
 /**
- * 检查当前环境是否可以使用SQLite
+ * 检查当前环境是否可以使用SQLite（使用统一环境检测器）
  * @returns {boolean} 如果可以使用SQLite则返回true，否则返回false
  */
 export function canUseSQLite(): boolean {
-  if (!canUseTauri()) {
-    return false;
-  }
-
-  try {
-    const tauri = window.__TAURI__;
-    if (!tauri) {
-      return false;
-    }
-    
-    // 检查SQL插件是否可用
-    const sqlModule = tauri.sql || tauri.plugins?.sql;
-    if (sqlModule) {
-      return true;
-    }
-
-    // 如果有Tauri环境但没有SQL插件，仍然可以尝试使用
-    // 这样可以避免在开发环境中的误判
-    return true;
-  } catch (error) {
-    console.warn("SQLite可用性检测失败:", error);
-    return false;
-  }
+  return unifiedCanUseSQLite();
 }
 
 /**

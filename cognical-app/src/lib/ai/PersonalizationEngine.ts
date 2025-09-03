@@ -4,7 +4,7 @@ import { aiDatabase } from '../database/AIDatabase';
 import { environmentService } from '../environment/EnvironmentService';
 import { conversationMemory, UserContext } from './ConversationMemory';
 import { getGlobalAIClient } from './AIClient';
-import { errorHandlerService } from '../services/ErrorHandlerService';
+import { serviceLocator } from '../services/ServiceLocator';
 
 export interface UserBehaviorPattern {
   activityType: string;
@@ -58,7 +58,7 @@ class PersonalizationEngine {
    */
   private initializeFallbackStrategies(): void {
     // 行为模式保存降级策略
-    errorHandlerService.registerFallbackStrategy('personalization.saveBehaviorPatterns', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('personalization.saveBehaviorPatterns', {
       name: 'memory-only-patterns',
       description: '使用内存存储行为模式',
       execute: async () => {
@@ -68,7 +68,7 @@ class PersonalizationEngine {
     });
 
     // 学习历史保存降级策略
-    errorHandlerService.registerFallbackStrategy('personalization.saveLearningHistory', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('personalization.saveLearningHistory', {
       name: 'memory-only-history',
       description: '使用内存存储学习历史',
       execute: async () => {
@@ -78,7 +78,7 @@ class PersonalizationEngine {
     });
 
     // 用户偏好保存降级策略
-    errorHandlerService.registerFallbackStrategy('personalization.saveUserPreferences', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('personalization.saveUserPreferences', {
       name: 'memory-only-preferences',
       description: '使用内存存储用户偏好',
       execute: async () => {
@@ -88,7 +88,7 @@ class PersonalizationEngine {
     });
 
     // 行为模式加载降级策略
-    errorHandlerService.registerFallbackStrategy('personalization.loadBehaviorPatterns', {
+    serviceLocator.getErrorHandler().registerFallbackStrategy('personalization.loadBehaviorPatterns', {
       name: 'default-patterns',
       description: '使用默认行为模式',
       execute: async () => {
@@ -507,7 +507,7 @@ class PersonalizationEngine {
 
   // 保存行为模式
   private async saveBehaviorPatterns(): Promise<void> {
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         const data = Object.fromEntries(this.behaviorPatterns);
         
@@ -530,7 +530,7 @@ class PersonalizationEngine {
 
   // 加载行为模式
   private async loadBehaviorPatterns(): Promise<void> {
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         let data: Record<string, UserBehaviorPattern> = {};
         
@@ -556,7 +556,7 @@ class PersonalizationEngine {
 
   // 保存学习历史
   private async saveLearningHistory(): Promise<void> {
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         if (environmentService.isTauriEnvironment()) {
           await invoke('save_learning_history', { history: this.learningHistory });
@@ -577,7 +577,7 @@ class PersonalizationEngine {
 
   // 保存用户偏好
   private async saveUserPreferences(userContext: UserContext): Promise<void> {
-    return await errorHandlerService.executeWithErrorHandling(
+    return await serviceLocator.getErrorHandler().executeWithErrorHandling(
       async () => {
         if (environmentService.isTauriEnvironment()) {
           await invoke('save_user_context', { context: userContext });
